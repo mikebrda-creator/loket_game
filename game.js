@@ -283,7 +283,8 @@ function refresh() {
   renderPawns(); renderPlayers();
   if (game && !game.winner) {
     const p = game.players[game.turnIndex];
-    setTurnLabel(`Na tahu: ${p.name}`, p.color);
+    if (game.lastCall) setTurnLabel(`🍺 Poslední objednávka: ${p.name}`, p.color);
+    else setTurnLabel(`Na tahu: ${p.name}`, p.color);
   }
   broadcastState();
 }
@@ -489,7 +490,7 @@ function startGameWithNames(names, colors) {
       needsStartRoll: true, startTargetId: null, chosenBranch: null, reverseRoute: null,
       repeatTileId: null
     })),
-    turnIndex: 0, winner: null, busy: false,
+    turnIndex: 0, winner: null, busy: false, lastCall: null,
     tileEventCursor: {}
   };
   $("setupModal").classList.add("hidden");
@@ -502,7 +503,7 @@ function startGameWithNames(names, colors) {
 function current() { return game.players[game.turnIndex]; }
 
 function beginTurn() {
-  if (!game || game.winner || gameAborted) return;
+  if (!game || game.winner || game.lastCall || gameAborted) return;
   const p = current();
   refresh();
   $("btnDice").disabled = online.role === "host" && game.turnIndex !== 0 && !online.disconnected.has(game.turnIndex);
@@ -534,7 +535,7 @@ function beginTurn() {
 }
 
 function endTurn() {
-  if (!game || game.winner) { refresh(); return; }
+  if (!game || game.winner || game.lastCall) { refresh(); return; }
   game.turnIndex = (game.turnIndex + 1) % game.players.length;
   beginTurn();
 }
@@ -775,16 +776,98 @@ async function resolveLanding(player) {
   return null;
 }
 
+/* Poslední objednávka: první hráč v cíli (hospodě) ještě neznamená konec.
+   Každý další hráč si v pořadí tahů jednou hodí kostkou – 5–6 ho hospodský
+   vykopne na START, 1–4 zůstane v bezpečí. Online hází každý sám za sebe
+   přes zrcadlený dialog (vlastník dialogu = házející hráč), správce volbu
+   ověřuje jako u ostatních dialogů; odpojeného hráče může odkliknout správce.
+   Teprve po všech hodech se vyhlásí vítěz a ukáže závěrečný souhrn. */
 async function declareWinner(player) {
+  if (!game || game.winner || game.lastCall) return null;
+  const winnerIndex = game.players.indexOf(player);
+  const others = game.players
+    .map((p, i) => i)
+    .filter((i) => i !== winnerIndex)
+    .sort((a, b) => ((a - winnerIndex + game.players.length) % game.players.length) -
+                    ((b - winnerIndex + game.players.length) % game.players.length));
+  const results = [];
+  if (others.length) {
+    game.lastCall = { winner: player, results };
+    game.busy = true;
+    $("btnDice").disabled = true;
+    log(`🍺 ${player.name} je v hospodě! Poslední objednávka – ostatní házejí o přežití.`, player.color);
+    for (const idx of others) {
+      if (gameAborted || !game || !game.lastCall) return null;
+      const p = game.players[idx];
+      game.turnIndex = idx;
+      refresh();
+      $("btnDice").disabled = true;
+      setStatus(`🍺 Poslední objednávka: ${p.name} hází kostkou…`);
+      await showDialog({
+        icon: "🍺", title: "Poslední objednávka!", player: p.name,
+        message: `${player.name} dorazil do hospody jako první a zvoní na poslední objednávku! ${p.name}, hoď kostkou: 5–6 a hospodský tě vykopne zpět na START, 1–4 a jsi v bezpečí.`,
+        rows: [
+          { condition: "5–6", color: "#c0392b", label: "Vykopnou tě na START", target: "" },
+          { condition: "1–4", color: "#229954", label: "Jsi v bezpečí", target: "" }
+        ],
+        actions: [{ label: "🎲 Hodit kostkou", value: "roll", primary: true }]
+      });
+      if (gameAborted || !game || !game.lastCall) return null;
+      const roll = rollValue();
+      await animateDice(roll);
+      const kicked = roll >= 5;
+      results.push({ player: p, roll, kicked });
+      if (kicked) {
+        p.tileId = startId();
+        p.trail = [startId()];
+        resetJumpState(p);
+        p.needsStartRoll = true;
+        p.startTargetId = null;
+        log(`🦵 ${p.name} hodil ${roll} – hospodský ho vykopnul zpět na START!`, "#c0392b");
+      } else {
+        log(`🍺 ${p.name} hodil ${roll} – poslední objednávku přežil.`, "#229954");
+      }
+      refresh();
+      $("btnDice").disabled = true;
+      setStatus(kicked
+        ? `🦵 ${p.name} hodil ${roll} a letí zpět na START!`
+        : `🍺 ${p.name} hodil ${roll} a je v bezpečí.`);
+      await showDialog({
+        icon: kicked ? "🦵" : "🍺",
+        title: kicked ? `Padlo ${roll} – vykopnut!` : `Padlo ${roll} – v bezpečí!`,
+        player: p.name, diceFace: DICE_FACES[roll - 1],
+        message: kicked
+          ? `Hospodský tě poznal po hlase, chytil tě za límec a bez milosti tě vykopnul z hospody zpět na START!`
+          : `Hospodský jen mávnul rukou: „Ty ještě můžeš zůstat.“ Poslední objednávku jsi přežil a zůstáváš, kde jsi.`,
+        rows: [
+          { condition: "5–6", color: "#c0392b", label: "Vykopnou tě na START", target: "", chosen: kicked },
+          { condition: "1–4", color: "#229954", label: "Jsi v bezpečí", target: "", chosen: !kicked }
+        ]
+      });
+    }
+    game.lastCall = null;
+  }
   game.winner = player;
+  game.turnIndex = winnerIndex;
   refresh();
   $("btnDice").disabled = true;
   setTurnLabel(`🏆 Vítěz: ${player.name}`, player.color);
   setStatus("Hra skončila. Klikni na Nová hra pro další partii.");
   log(`🏆 ${player.name} VYHRÁL HRU!`, player.color);
+  const summaryRows = [
+    { condition: "🏆", color: player.color, label: player.name, target: "vítěz – první v hospodě" },
+    ...results.map((r) => ({
+      condition: `🎲 ${r.roll}`,
+      color: r.player.color,
+      label: r.player.name,
+      target: r.kicked ? "🦵 vykopnut na START" : "🍺 přežil poslední objednávku"
+    }))
+  ];
   await showDialog({
     icon: "🏆", title: "Vítězství!", player: player.name,
-    message: (tileById(finishId()) || {}).message || "Gratulujeme, dorazil jsi jako první do cíle v Lokti!",
+    message: ((tileById(finishId()) || {}).message || "Gratulujeme, dorazil jsi jako první do cíle v Lokti!") +
+      (results.length ? " Poslední objednávka je vyřízená:" : ""),
+    rows: results.length ? summaryRows : null,
     hostOnly: online.role === "host",
     actions: [{ label: "↺ Hrát znovu", value: "again", primary: true }, { label: "Zavřít", value: null }]
   }).then((v) => {
@@ -1204,7 +1287,7 @@ async function executeSubEffect(player, tile, effect, title, seq = "", messageSh
 /* ---------- tah hráče ---------- */
 
 async function onDice() {
-  if (!game || game.busy || game.winner) return;
+  if (!game || game.busy || game.winner || game.lastCall) return;
   const player = current();
   game.busy = true;
   $("btnDice").disabled = true;
@@ -1304,7 +1387,7 @@ function broadcastState() {
     turnColor: currentTurnColor,
     status: $("statusText").textContent,
     diceFace: $("diceFace").textContent,
-    diceReady: !$("btnDice").disabled || (game && !game.busy && !game.winner && !online.currentDialog),
+    diceReady: !$("btnDice").disabled || (game && !game.busy && !game.winner && !game.lastCall && !online.currentDialog),
     dialog: online.currentDialog ? online.currentDialog.data : online.panelDialog
   });
 }
@@ -1529,7 +1612,7 @@ function handleGuestMessage(conn, msg) {
   }
   if (!online.started || !game) return;
   if (msg.type === "dice") {
-    if (game.turnIndex === entry.index && !game.busy && !game.winner && !online.currentDialog) onDice();
+    if (game.turnIndex === entry.index && !game.busy && !game.winner && !game.lastCall && !online.currentDialog) onDice();
   } else if (msg.type === "dialog") {
     const cur = online.currentDialog;
     if (cur && cur.ownerIndex === entry.index && Number.isInteger(msg.index) && msg.index >= 0 && msg.index < cur.values.length && cur.values[msg.index] !== undefined) {
@@ -1814,6 +1897,7 @@ $("btnRestart").addEventListener("click", () => {
   if (online.role === "guest") { setStatus("Hru může ukončit nebo restartovat jen správce."); return; }
   // Po dohrání: Nová hra = odveta se stejnými hráči v lobby stejné místnosti.
   if (online.role === "host" && online.started && game && game.winner) { returnToOnlineLobby(); return; }
+  if (online.role === "host" && online.started && game && game.lastCall) { setStatus("Nejdřív se musí dohrát poslední objednávka – pak půjde založit další partii."); return; }
   if (online.role === "host" && online.started) { setStatus("Online hru ukončíš tlačítkem Ukončit hru. Další partii se stejnými hráči založíš po dohrání."); return; }
   if (online.role === "host" && online.inRematchLobby) { onlineStatus("Další partii zahájíš tlačítkem Zahájit hru. Místnost ukončíš tlačítkem Ukončit hru."); return; }
   if (online.role === "host" && !online.started) resetOnline();
