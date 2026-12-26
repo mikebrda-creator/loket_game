@@ -2882,23 +2882,23 @@
       "secondaryRoute": null,
       "type": "normal",
       "icon": "",
-      "value": 2,
+      "value": 5,
       "targetTileId": null,
-      "message": "U rybníčků je pořádné bahno, které jen čeká na cizí botu. Vyber soupeře, kterého tam pošleš zkratkou – zaboří se a vrátí se o 2 pole zpět.",
-      "aiNote": "Bahno u rybníčků: hráč pošle zvoleného soupeře zkratkou přes bahno, soupeř se vrací o 2 pole zpět.",
+      "message": "Vykalil ses v altánu u rybníků, máš velmocenský syndrom a můžeš poslat jednoho hráče o 5 polí zpět. Vyber, koho tvůj mocenský rozmar postihne.",
+      "aiNote": "Altán u rybníčků: hráč s velmocenským syndromem pošle zvoleného soupeře o 5 polí zpět.",
       "events": [
         {
           "id": "ev-rybnicky-97",
           "type": "target_opponent",
-          "title": "Bahno u rybníčku 🦆",
-          "message": "U rybníčků je pořádné bahno, které jen čeká na cizí botu. Vyber soupeře, kterého tam pošleš zkratkou – zaboří se a vrátí se o 2 pole zpět.",
-          "value": 2,
+          "title": "Velmocenský syndrom 👑",
+          "message": "Vykalil ses v altánu u rybníků, máš velmocenský syndrom a můžeš poslat jednoho hráče o 5 polí zpět. Vyber, koho tvůj mocenský rozmar postihne.",
+          "value": 5,
           "targetTileId": null,
-          "aiNote": "Bahno u rybníčků: hráč pošle zvoleného soupeře zkratkou přes bahno, soupeř se vrací o 2 pole zpět.",
+          "aiNote": "Altán u rybníčků: hráč s velmocenským syndromem pošle zvoleného soupeře o 5 polí zpět.",
           "effect": {
             "type": "back",
-            "value": 2,
-            "message": "{target}: bahno u rybníčků si nechalo jednu botu a cesta vede o kus zpátky."
+            "value": 5,
+            "message": "{target}: velmocenský syndrom z altánu u rybníčků tě posílá o 5 polí zpět. Rozkaz zněl jasně!"
           }
         }
       ],

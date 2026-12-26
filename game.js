@@ -67,7 +67,7 @@ function updateRestartButtonVisibility() {
   btn.classList.toggle("hidden", invitedGuest);
 }
 
-/* ---------- skrytý testovací režim (Ctrl+Shift+T / Cmd+Shift+T) ---------- */
+/* ---------- skrytý testovací režim (Ctrl+T / Cmd+T, záložně i se Shiftem) ---------- */
 let testMode = false;
 let gameAborted = false; // po ukončení testu umlčí doběhávající async tah
 function startTestMode() {
@@ -94,7 +94,7 @@ function stopTestMode() {
 }
 document.addEventListener("keydown", (e) => {
   if (e.repeat) return;
-  if (!(e.ctrlKey || e.metaKey) || !e.shiftKey) return;
+  if (!(e.ctrlKey || e.metaKey)) return; // Ctrl+T / Cmd+T (Shift navíc nevadí)
   if (e.code !== "KeyT" && (e.key || "").toLowerCase() !== "t") return;
   if (isOnline()) return; // během online hry zkratku ignorovat
   e.preventDefault();
