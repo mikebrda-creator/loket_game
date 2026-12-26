@@ -1115,7 +1115,7 @@ function broadcastState() {
 function applyState(msg) {
   const prevTiles = game ? game.players.map((p) => p.tileId) : [];
   game = {
-    players: msg.players.map((p) => ({ ...p })),
+    players: msg.players.map((p) => ({ ...p, color: safeHexColor(p.color) })),
     turnIndex: msg.turnIndex,
     winner: msg.winner ? { name: msg.winner } : null,
     busy: true, tileEventCursor: {}
@@ -1127,7 +1127,7 @@ function applyState(msg) {
   renderGameLog();
   if (prevTiles.length && msg.players.some((p, i) => prevTiles[i] !== undefined && prevTiles[i] !== p.tileId)) pawnStepSound();
   $("turnLabel").textContent = msg.turnLabel;
-  $("turnLabel").style.color = msg.turnColor || "";
+  $("turnLabel").style.color = safeHexColor(msg.turnColor);
   $("statusText").textContent = msg.status;
   $("diceFace").textContent = msg.diceFace;
   const myTurn = msg.turnIndex === online.myIndex && !msg.winner;
@@ -1380,8 +1380,13 @@ function handleHostMessage(msg) {
   } else if (msg.type === "state") {
     if (!Array.isArray(msg.players) || msg.players.length < 2 || msg.players.length > 4 ||
         !Number.isInteger(msg.turnIndex) || msg.turnIndex < 0 || msg.turnIndex >= msg.players.length ||
-        msg.players.some((p) => !p || typeof p.name !== "string" || !tileById(p.tileId)) ||
-        (msg.dialog && (!Array.isArray(msg.dialog.actions) || (msg.dialog.rows && !Array.isArray(msg.dialog.rows))))) return;
+        msg.players.some((p) => !p || typeof p.name !== "string" || p.name.length > 80 || !tileById(p.tileId)) ||
+        typeof msg.turnLabel !== "string" || typeof msg.status !== "string" || typeof msg.diceFace !== "string" ||
+        (msg.winner !== null && typeof msg.winner !== "string") ||
+        (msg.dialog && (!Number.isInteger(msg.dialog.ownerIndex) || msg.dialog.ownerIndex < 0 || msg.dialog.ownerIndex >= msg.players.length ||
+          !Array.isArray(msg.dialog.actions) || msg.dialog.actions.some((a) => !a || typeof a.label !== "string") ||
+          (msg.dialog.rows !== null && msg.dialog.rows !== undefined &&
+            (!Array.isArray(msg.dialog.rows) || msg.dialog.rows.some((row) => !row || typeof row.condition !== "string" || typeof row.label !== "string")))))) return;
     online.started = true;
     applyState(msg);
   } else if (msg.type === "diceAnim") {
