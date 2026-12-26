@@ -447,6 +447,9 @@ function updateAlkoMeter() {
     const row = document.createElement("div");
     row.className = "alko-meter-row" + (game.turnIndex === i && !game.winner ? " active" : "");
     row.title = `${p.name}: ${counts[i]} ${dilWord(counts[i])} na alko metru`;
+    const dot = document.createElement("span");
+    dot.className = "alko-meter-dot";
+    dot.style.backgroundColor = safeHexColor(p.color);
     const name = document.createElement("span");
     name.className = "alko-meter-name";
     name.textContent = p.name;
@@ -457,11 +460,12 @@ function updateAlkoMeter() {
     fill.className = "alko-meter-fill";
     fill.style.width = `${Math.min(100, (counts[i] / scale) * 100)}%`;
     fill.style.backgroundColor = safeHexColor(p.color);
+    fill.style.color = safeHexColor(p.color);
     track.appendChild(fill);
     const count = document.createElement("span");
     count.className = "alko-meter-count";
-    count.textContent = `${counts[i]} ${dilWord(counts[i])}`;
-    row.append(name, track, count);
+    count.textContent = String(counts[i]);
+    row.append(dot, name, count, track);
     rows.appendChild(row);
   });
   meter.setAttribute("aria-label",

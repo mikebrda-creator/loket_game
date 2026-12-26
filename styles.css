@@ -404,45 +404,70 @@ select,input[type=text]{
 .btn-test-mode:hover{opacity:1;background:rgba(123,31,162,.08)}
 
 
-/* alko metr úplně vpravo v topbaru: vodorovný proužek pro každého hráče */
+/* alko metr úplně vpravo v topbaru: pergamenový panel, pro každého hráče
+   puntík barvy + celé jméno + počet dílů a pod tím sklenice s dílky */
 .alko-meter{
-  flex:0 1 252px;min-width:218px;margin-left:auto;
-  padding:6px 10px 7px;border:1.5px solid rgba(201,162,39,.75);border-radius:12px;
-  background:linear-gradient(180deg,rgba(43,28,13,.58),rgba(43,28,13,.38));
-  box-shadow:inset 0 1px 0 rgba(255,235,180,.3),0 3px 9px rgba(0,0,0,.32);
+  flex:0 1 286px;min-width:238px;margin-left:auto;
+  padding:7px 12px 9px;border:1.5px solid rgba(212,175,55,.85);border-radius:14px;
+  background:
+    radial-gradient(120% 90% at 50% 0%,rgba(255,226,138,.16),transparent 60%),
+    linear-gradient(180deg,rgba(58,38,18,.72),rgba(43,28,13,.55));
+  box-shadow:inset 0 0 0 1px rgba(43,28,13,.65),inset 0 1px 0 rgba(255,235,180,.35),0 4px 12px rgba(0,0,0,.35);
   color:#fff8e7;text-shadow:0 1px 2px rgba(0,0,0,.85);
 }
 .alko-meter-head{
-  display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:4px;
+  display:flex;align-items:baseline;justify-content:space-between;gap:10px;
+  margin-bottom:6px;padding-bottom:5px;
+  border-bottom:1px solid rgba(212,175,55,.45);
+  box-shadow:0 1px 0 rgba(0,0,0,.35);
 }
-.alko-meter-title{font-size:14px;font-weight:bold;letter-spacing:.03em;color:#f3d27a;white-space:nowrap}
-.alko-meter-scale{font-size:10.5px;font-style:italic;color:#f7e7bd;white-space:nowrap}
-.alko-meter-rows{display:flex;flex-direction:column;gap:3px}
+.alko-meter-title{font-size:14.5px;font-weight:bold;letter-spacing:.04em;color:#f3d27a;white-space:nowrap}
+.alko-meter-scale{font-size:10.5px;font-style:italic;color:#e8d5a8;white-space:nowrap}
+.alko-meter-rows{display:flex;flex-direction:column;gap:5px}
 .alko-meter-row{
-  display:grid;grid-template-columns:minmax(52px,72px) minmax(64px,1fr) 52px;
-  align-items:center;gap:7px;min-height:16px;border-radius:6px;padding:0 2px;
+  display:grid;grid-template-columns:11px minmax(0,1fr) auto;
+  grid-template-areas:"dot name count" "track track track";
+  align-items:center;column-gap:7px;row-gap:3px;
+  border-radius:9px;padding:3px 6px 5px;
 }
-.alko-meter-row.active{background:rgba(255,226,138,.14);box-shadow:inset 0 0 0 1px rgba(255,226,138,.45)}
+.alko-meter-row.active{
+  background:linear-gradient(180deg,rgba(255,226,138,.13),rgba(255,226,138,.05));
+  box-shadow:inset 0 0 0 1px rgba(255,226,138,.4);
+}
+.alko-meter-dot{
+  grid-area:dot;width:11px;height:11px;border-radius:50%;
+  border:1.5px solid rgba(255,248,231,.85);
+  box-shadow:0 1px 3px rgba(0,0,0,.6),inset 0 -2px 3px rgba(0,0,0,.35);
+}
 .alko-meter-name{
-  min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  grid-area:name;min-width:0;overflow-wrap:anywhere;
   font-size:12.5px;font-weight:bold;line-height:1.15;color:#f7e7bd;
 }
 .alko-meter-row.active .alko-meter-name{color:#ffe28a}
+.alko-meter-count{
+  grid-area:count;font-size:12.5px;font-weight:bold;line-height:1.15;
+  text-align:right;white-space:nowrap;color:#ffe9a8;
+  font-variant-numeric:tabular-nums;
+}
 .alko-meter-track{
   --alko-ticks:10;
-  position:relative;display:block;height:10px;overflow:hidden;border-radius:999px;
-  border:1px solid rgba(248,237,207,.72);
+  grid-area:track;position:relative;display:block;height:11px;overflow:hidden;
+  border-radius:999px;border:1px solid rgba(248,237,207,.65);
+  background:linear-gradient(180deg,rgba(20,12,5,.72),rgba(20,12,5,.5));
+  box-shadow:inset 0 2px 4px rgba(0,0,0,.65),inset 0 -1px 0 rgba(255,235,180,.18);
+}
+.alko-meter-track::after{
+  content:"";position:absolute;inset:0;border-radius:999px;pointer-events:none;
   background:
-    repeating-linear-gradient(90deg,transparent 0 calc(100% / var(--alko-ticks) - 1px),rgba(248,237,207,.55) calc(100% / var(--alko-ticks) - 1px) calc(100% / var(--alko-ticks))),
-    linear-gradient(180deg,rgba(255,248,231,.20),rgba(255,248,231,.05));
-  box-shadow:inset 0 1px 3px rgba(0,0,0,.55);
+    repeating-linear-gradient(90deg,transparent 0 calc(100% / var(--alko-ticks) - 1px),rgba(43,28,13,.55) calc(100% / var(--alko-ticks) - 1px) calc(100% / var(--alko-ticks))),
+    linear-gradient(180deg,rgba(255,255,255,.28),transparent 45%,rgba(0,0,0,.18));
 }
 .alko-meter-fill{
-  display:block;height:100%;min-width:0;border-radius:999px;
-  box-shadow:inset 0 2px 2px rgba(255,255,255,.45),inset 0 -3px 4px rgba(0,0,0,.28);
+  position:relative;display:block;height:100%;min-width:0;border-radius:999px;
+  background-image:linear-gradient(180deg,rgba(255,255,255,.5),rgba(255,255,255,.05) 45%,rgba(0,0,0,.22));
+  box-shadow:0 0 7px currentColor,inset 0 1px 1px rgba(255,255,255,.55);
   transition:width .45s ease;
 }
-.alko-meter-count{font-size:12px;font-weight:bold;line-height:1.15;text-align:right;white-space:nowrap}
 
 /* Nová hra a Ukončit hru: správcovská tlačítka pevně v levém dolním rohu.
    Úvodní lobby (z-index 100) je dál překrývá, hostům je skrývá .hidden. */
@@ -452,10 +477,9 @@ select,input[type=text]{
   display:flex;gap:10px;align-items:center;
 }
 @media (max-width:980px){
-  .alko-meter{flex-basis:224px;min-width:196px;padding:5px 8px 6px}
-  .alko-meter-row{grid-template-columns:minmax(46px,60px) minmax(52px,1fr) 48px;gap:6px}
+  .alko-meter{flex-basis:248px;min-width:214px;padding:6px 10px 8px}
   .alko-meter-name{font-size:12px}
-  .alko-meter-count{font-size:11.5px}
+  .alko-meter-count{font-size:12px}
   .alko-meter-scale{font-size:10px}
   .topbar-center{padding-left:16px;padding-right:16px}
 }
@@ -464,7 +488,7 @@ select,input[type=text]{
   .topbar{flex-wrap:wrap;row-gap:8px}
   .title-wrap{order:1}
   .topbar-btns{order:2;margin-left:auto}
-  .alko-meter{order:3;flex:1 1 218px;max-width:300px;margin-left:auto}
+  .alko-meter{order:3;flex:1 1 230px;max-width:320px;margin-left:auto}
   .topbar-center{order:4;flex:1 1 100%;max-width:none}
   .floating-actions{
     left:max(10px,env(safe-area-inset-left));
