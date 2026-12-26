@@ -1,0 +1,1340 @@
+"use strict";
+/* LOKET – ostrá hra v1.0 (hotseat 2–4 hráči, statický hosting, bez backendu) */
+
+const $ = (id) => document.getElementById(id);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const DICE_FACES = ["⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
+const PLAYER_COLORS = ["#ffffff", "#111111", "#ffd700", "#ff00a8"];
+const TRAP_TYPES = new Set(["trap_skip", "trap_back", "trap_start", "wait_repeat", "half_next", "dice_skip"]);
+
+let board = null;
+let tilesById = new Map();
+let outgoing = new Map();
+let incoming = new Map();
+let game = null;
+
+/* ---------- online režim přes odkaz (PeerJS, hostitel je autorita) ---------- */
+const online = {
+  role: null,          // null | "host" | "guest"
+  peer: null,
+  code: null,
+  myIndex: 0,
+  conns: new Map(),    // host: peerId -> {conn, index, name}
+  hostConn: null,      // guest: spojení na hostitele
+  lobbyNames: [],
+  started: false,
+  disconnected: new Set(),
+  currentDialog: null, // host: {data, resolve, values, ownerIndex}
+  panelDialog: null    // host: informační panel bez tlačítek (pravidlo startu)
+};
+function isOnline() { return online.role !== null; }
+function onlineStatus(text) { const el = $("onlineStatus"); if (el) el.textContent = text; }
+
+function tileById(id) { return tilesById.get(id) || null; }
+function routeInfo(key) {
+  return (board.routes && board.routes[key]) || { label: key || "Trasa", color: "#607d8b", secondary: null };
+}
+function startId() { return board.rules.startTileId || 1; }
+function finishId() { return board.rules.finishTileId || 90; }
+function rollValue() { return 1 + Math.floor(Math.random() * 6); }
+
+/* ---------- načtení a vykreslení desky ---------- */
+
+async function loadBoard() {
+  try {
+    const res = await fetch("data/board-data.json");
+    if (!res.ok) throw new Error("fetch");
+    board = await res.json();
+  } catch (e) {
+    if (!window.BOARD_DATA) throw new Error("Nepodařilo se načíst data desky.");
+    board = window.BOARD_DATA;
+  }
+  tilesById = new Map(board.tiles.map((t) => [t.id, t]));
+  outgoing = new Map(); incoming = new Map();
+  for (const t of board.tiles) { outgoing.set(t.id, []); incoming.set(t.id, []); }
+  for (const e of board.edges) {
+    if (outgoing.has(e.from)) outgoing.get(e.from).push(e.to);
+    if (incoming.has(e.to)) incoming.get(e.to).push(e.from);
+    if (e.bidirectional) {
+      if (outgoing.has(e.to)) outgoing.get(e.to).push(e.from);
+      if (incoming.has(e.from)) incoming.get(e.from).push(e.to);
+    }
+  }
+  renderBoard();
+  renderLegend();
+  showSetup();
+}
+
+function svgEl(name, attrs) {
+  const el = document.createElementNS("http://www.w3.org/2000/svg", name);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  return el;
+}
+
+function renderBoard() {
+  const svg = $("boardSvg");
+  svg.innerHTML = "";
+  for (const e of board.edges) {
+    const a = tileById(e.from), b = tileById(e.to);
+    if (!a || !b) continue;
+    svg.appendChild(svgEl("line", {
+      x1: a.x, y1: a.y, x2: b.x, y2: b.y,
+      stroke: routeInfo(b.route).color, "stroke-width": 5,
+      "stroke-linecap": "round", opacity: 0.75
+    }));
+    const mx = a.x + (b.x - a.x) * 0.62, my = a.y + (b.y - a.y) * 0.62;
+    const ang = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+    svg.appendChild(svgEl("path", {
+      d: "M -6 -5 L 7 0 L -6 5 Z",
+      transform: `translate(${mx} ${my}) rotate(${ang})`,
+      fill: "#fff8e7", stroke: "rgba(0,0,0,.55)", "stroke-width": 1
+    }));
+  }
+  for (const t of board.tiles) {
+    const g = svgEl("g", {});
+    if (t.type === "junction" && t.junctionRule) {
+      g.appendChild(svgEl("circle", { cx: t.x, cy: t.y, r: 15, fill: "none", stroke: "#fff8e7", "stroke-width": 3.5 }));
+    }
+    g.appendChild(svgEl("circle", {
+      cx: t.x, cy: t.y, r: 11.5, fill: routeInfo(t.route).color,
+      stroke: "#fff8e7", "stroke-width": 2
+    }));
+    if (t.secondaryRoute) {
+      g.appendChild(svgEl("path", {
+        d: `M ${t.x} ${t.y - 11.5} A 11.5 11.5 0 0 0 ${t.x} ${t.y + 11.5} Z`,
+        fill: routeInfo(t.secondaryRoute).color, opacity: 0.9
+      }));
+    }
+    if (Array.isArray(t.events) && t.events.length) {
+      const star = svgEl("text", {
+        x: t.x + 11, y: t.y - 7, "text-anchor": "middle", "font-size": 11,
+        fill: "#ffd54f", stroke: "rgba(0,0,0,.6)", "stroke-width": 0.5
+      });
+      star.textContent = "★";
+      g.appendChild(star);
+    }
+    const title = svgEl("title", {});
+    title.textContent = t.name || "";
+    g.appendChild(title);
+    svg.appendChild(g);
+  }
+}
+
+function renderLegend() {
+  const order = ["green", "red", "orange", "blue", "yellow", "teal", "pink", "purple", "brown", "gray", "black"];
+  $("legend").innerHTML = order
+    .filter((k) => board.routes[k])
+    .map((k) => `<span><i style="background:${board.routes[k].color}"></i>${board.routes[k].label}</span>`)
+    .join("") + `<span>★ pravidlo</span><span>○ křižovatka</span>`;
+}
+
+function renderPawns() {
+  const wrap = $("pawns");
+  wrap.innerHTML = "";
+  if (!game) return;
+  const byTile = new Map();
+  game.players.forEach((p, i) => {
+    if (!byTile.has(p.tileId)) byTile.set(p.tileId, []);
+    byTile.get(p.tileId).push(i);
+  });
+  game.players.forEach((p, i) => {
+    const t = tileById(p.tileId);
+    if (!t) return;
+    const group = byTile.get(p.tileId);
+    const idx = group.indexOf(i);
+    const offset = (idx - (group.length - 1) / 2) * 17;
+    const el = document.createElement("div");
+    el.className = "pawn" + (game.turnIndex === i && !game.winner ? " active" : "");
+    el.style.background = p.color;
+    el.style.color = (i === 1 || i === 3) ? "#ffffff" : "#111111";
+    el.textContent = String(i + 1);
+    el.style.left = `calc(${(t.x / 1024) * 100}% + ${offset}px)`;
+    el.style.top = `${(t.y / 768) * 100}%`;
+    el.title = p.name;
+    wrap.appendChild(el);
+  });
+}
+
+function renderPlayers() {}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function log() {}
+
+function setStatus(text) { $("statusText").textContent = text; broadcastState(); }
+function refresh() {
+  renderPawns(); renderPlayers();
+  if (game && !game.winner) {
+    const p = game.players[game.turnIndex];
+    $("turnLabel").textContent = `Na tahu: ${p.name}`;
+    $("turnLabel").style.color = p.color;
+  }
+  broadcastState();
+}
+
+/* ---------- zvuky (syntetizované, bez souborů) ---------- */
+let audioCtx = null;
+function audio() {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    return audioCtx;
+  } catch (e) { return null; }
+}
+function knock(freq = 180, gainVal = 0.25, dur = 0.09) {
+  const ctx = audio(); if (!ctx) return;
+  const t = ctx.currentTime;
+  const osc = ctx.createOscillator(); const gain = ctx.createGain();
+  osc.type = "sine";
+  osc.frequency.setValueAtTime(freq, t);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(60, freq * 0.55), t + dur);
+  gain.gain.setValueAtTime(gainVal, t);
+  gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  osc.connect(gain).connect(ctx.destination);
+  osc.start(t); osc.stop(t + dur + 0.02);
+  const buf = ctx.createBuffer(1, ctx.sampleRate * 0.03, ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+  const src = ctx.createBufferSource(); src.buffer = buf;
+  const f = ctx.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 900;
+  const ng = ctx.createGain(); ng.gain.value = gainVal * 0.7;
+  src.connect(f).connect(ng).connect(ctx.destination); src.start(t);
+}
+function pawnStepSound() { knock(150 + Math.random() * 40, 0.3, 0.1); }
+function diceSound() {
+  for (let i = 0; i < 7; i++) setTimeout(() => knock(500 + Math.random() * 500, 0.16, 0.05), i * 62);
+  setTimeout(() => knock(220, 0.28, 0.1), 445);
+}
+
+/* ---------- dialogová okna (listiny) ---------- */
+
+function tileName(id) {
+  const t = tileById(Number(id));
+  return t && t.name ? t.name : `#${id}`;
+}
+function replaceRefs(text) {
+  return String(text || "")
+    .replace(/políčko č\.\s*(\d+)/g, (m, id) => tileName(id))
+    .replace(/pole č\.\s*(\d+)/g, (m, id) => tileName(id))
+    .replace(/políčko #(\d+)/g, (m, id) => tileName(id))
+    .replace(/políčku #(\d+)/g, (m, id) => tileName(id))
+    .replace(/č\.\s*(\d+)/g, (m, id) => tileName(id))
+    .replace(/#(\d+)/g, (m, id) => tileName(id));
+}
+function boldKeyEvents(text) {
+  const esc = replaceRefs(text).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  return esc
+    .replace(/(\d+\s*kolo\(a\) nehraješ|\d+\s*kola? nehraješ|1 kolo nehraješ)/g, "<strong>$1</strong>")
+    .replace(/(POSOUVÁM TĚ[^.!]*[.!]|PŘESOUVÁM TĚ[^.!]*[.!])/g, "<strong>$1</strong>")
+    .replace(/(zpět na START|znovu na START|na START)/g, "<strong>$1</strong>")
+    .replace(/(házíš ještě jednou|házet ještě jednou|hoď ještě jednou)/gi, "<strong>$1</strong>")
+    .replace(/(\d+\s*polí(?:ček)? (?:dopředu|zpět|vpřed))/g, "<strong>$1</strong>");
+}
+function renderDialogContent(d, clickable, onAction) {
+  $("eventIcon").textContent = d.icon || "📜";
+  if (d.sealColor) {
+    const seal = $("eventIcon");
+    seal.style.background = `radial-gradient(circle at 35% 30%, ${d.sealColor}, ${d.sealColor} 55%, rgba(0,0,0,.45) 130%)`;
+    seal.style.color = d.sealDark ? "#ffffff" : "#111111";
+  }
+  $("eventTitle").textContent = d.title || "";
+  $("eventPlayer").innerHTML = d.player || "";
+  $("eventMessage").innerHTML = d.messageHTML || "";
+  const rowsBox = $("eventRows");
+  rowsBox.innerHTML = "";
+  if (d.rows && d.rows.length) {
+    for (const r of d.rows) {
+      const div = document.createElement("div"); div.className = "branch-row" + (r.chosen ? " chosen" : "");
+      const badge = document.createElement("span"); badge.className = "branch-badge"; badge.textContent = r.condition;
+      const dot = document.createElement("span"); dot.className = "branch-dot"; dot.style.background = r.color || "#888";
+      const lab = document.createElement("span"); lab.className = "branch-label"; lab.textContent = r.label;
+      const tgt = document.createElement("span"); tgt.className = "branch-target"; tgt.textContent = r.target || "";
+      div.append(badge, dot, lab, tgt); rowsBox.appendChild(div);
+    }
+  }
+  $("eventFooter").textContent = d.footer || "";
+  const box = $("eventActions");
+  box.innerHTML = "";
+  (d.actions || []).forEach((a, i) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn btn-full" + (a.primary ? " btn-primary" : "");
+    btn.textContent = a.label;
+    btn.disabled = !clickable;
+    btn.addEventListener("click", () => onAction(i));
+    box.appendChild(btn);
+  });
+  $("eventModal").classList.remove("hidden");
+}
+function showDialog({ icon = "📜", title = "", player = "", message = "", rows = null, footer = "", actions = null }) {
+  return new Promise((resolve) => {
+    const list = actions && actions.length ? actions : [{ label: "Pokračovat", value: null, primary: true }];
+    const ownerIndex = game ? game.turnIndex : 0;
+    const data = {
+      icon, title: replaceRefs(title), player,
+      messageHTML: boldKeyEvents(message),
+      rows: rows || null, footer: replaceRefs(footer),
+      actions: list.map((a) => ({ label: a.label, primary: !!a.primary })),
+      ownerIndex,
+      sealColor: game && game.players[ownerIndex] ? game.players[ownerIndex].color : null,
+      sealDark: ownerIndex === 1 || ownerIndex === 3
+    };
+    const finish = (value) => {
+      online.currentDialog = null;
+      $("eventModal").classList.add("hidden");
+      broadcastState();
+      resolve(value);
+    };
+    online.currentDialog = { data, values: list.map((a) => a.value), ownerIndex, finish };
+    online.panelDialog = null;
+    const hostCanClick = online.role !== "host" || ownerIndex === 0 || online.disconnected.has(ownerIndex);
+    renderDialogContent(data, hostCanClick, (i) => finish(list[i].value));
+    broadcastState();
+  });
+}
+
+async function animateDice(finalValue) {
+  if (online.role === "host") sendToGuests({ type: "diceAnim", value: finalValue });
+  diceSound();
+  const face = $("diceFace");
+  face.classList.add("rolling");
+  const iv = setInterval(() => { face.textContent = DICE_FACES[rollValue() - 1]; }, 65);
+  await sleep(420);
+  clearInterval(iv);
+  face.classList.remove("rolling");
+  face.textContent = DICE_FACES[finalValue - 1];
+  broadcastState();
+}
+
+/* ---------- nastavení hry ---------- */
+
+function showSetup() {
+  $("setupModal").classList.remove("hidden");
+}
+function startGameWithNames(names) {
+  game = {
+    players: names.map((name, i) => ({
+      name,
+      color: PLAYER_COLORS[i],
+      tileId: startId(), trail: [startId()],
+      skipTurns: 0, shield: false, doubleNext: false, halfNext: false,
+      needsStartRoll: true, startTargetId: null, chosenBranch: null, reverseRoute: null,
+      repeatTileId: null
+    })),
+    turnIndex: 0, winner: null, busy: false,
+    tileEventCursor: {}
+  };
+  $("setupModal").classList.add("hidden");
+  
+  log("⚔️ Hra začíná! První hod určí trasu každého hráče.");
+  refresh();
+  beginTurn();
+}
+
+function current() { return game.players[game.turnIndex]; }
+
+function beginTurn() {
+  if (!game || game.winner) return;
+  const p = current();
+  refresh();
+  $("btnDice").disabled = online.role === "host" && game.turnIndex !== 0 && !online.disconnected.has(game.turnIndex);
+  if (p.skipTurns > 0) setStatus(`${p.name} toto kolo stojí. Klikni na kostku a přeskoč kolo.`);
+  else if (p.needsStartRoll) {
+    setStatus(`${p.name} losuje startovní trasu.`);
+    const rules = board.rules.startRollRules || [];
+    $("eventTitle").textContent = "Pravidlo startu";
+    $("eventMessage").textContent = "";
+    $("eventFooter").textContent = "";
+    $("eventActions").innerHTML = "";
+    const rowsBox = $("eventRows"); rowsBox.innerHTML = "";
+    for (const r of rules) {
+      const div = document.createElement("div"); div.className = "branch-row";
+      div.innerHTML = `<span class="branch-badge">${r.min}–${r.max}</span><span class="branch-dot" style="background:${routeInfo(r.route).color}"></span><span class="branch-label">${r.label || routeInfo(r.route).label}</span>`;
+      rowsBox.appendChild(div);
+    }
+    $("eventModal").classList.remove("hidden");
+    online.panelDialog = {
+      icon: "🧭", title: "Pravidlo startu", player: "", messageHTML: "", footer: "",
+      rows: rules.map((r) => ({ condition: `${r.min}–${r.max}`, color: routeInfo(r.route).color, label: r.label || routeInfo(r.route).label, target: "" })),
+      actions: [], ownerIndex: game.turnIndex,
+      sealColor: p.color, sealDark: game.turnIndex === 1 || game.turnIndex === 3
+    };
+    broadcastState();
+  }
+  else if (p.startTargetId) setStatus(`${p.name} má určený směr. Hoď kostkou pro počet kroků!`);
+  else setStatus(`${p.name} je na tahu. Hoď kostkou!`);
+}
+
+function endTurn() {
+  if (!game || game.winner) { refresh(); return; }
+  game.turnIndex = (game.turnIndex + 1) % game.players.length;
+  beginTurn();
+}
+
+/* ---------- křižovatky ---------- */
+
+function junctionBranches(jr) {
+  if (!jr) return [];
+  if (jr.mode === "range_dice" && Array.isArray(jr.branches)) return jr.branches;
+  return [
+    { min: 1, max: 6, parity: "odd", route: jr.oddRoute, targetTileId: jr.oddTargetTileId, label: jr.oddLabel, message: jr.oddMessage },
+    { min: 1, max: 6, parity: "even", route: jr.evenRoute, targetTileId: jr.evenTargetTileId, label: jr.evenLabel, message: jr.evenMessage }
+  ];
+}
+function branchCondition(b) {
+  if (b.parity === "odd") return "LICHÉ (1, 3, 5)";
+  if (b.parity === "even") return "SUDÉ (2, 4, 6)";
+  return b.min === b.max ? `${b.min}` : `${b.min}–${b.max}`;
+}
+function pickBranch(jr, val) {
+  const branches = junctionBranches(jr);
+  return branches.find((b) =>
+    b.parity === "odd" ? val % 2 === 1 :
+    b.parity === "even" ? val % 2 === 0 :
+    val >= b.min && val <= b.max) || branches[0];
+}
+
+/* Hod na směr v dialogu; vrací zvolenou větev. */
+async function rollDirection(player, tile, passingThrough, pendingSteps) {
+  const jr = tile.junctionRule;
+  const rows = junctionBranches(jr).map((b) => ({
+    condition: branchCondition(b),
+    color: routeInfo(b.route).color,
+    label: b.label || routeInfo(b.route).label,
+    target: ''
+  }));
+  await showDialog({
+    icon: "⑂",
+    title: `Křižovatka${tile.name ? " " + tile.name : ""}`,
+    player: player.name,
+    message: `${passingThrough ? "Zastavil jsi na křižovatce!" : "Stoupl jsi na křižovatku!"} Hoď kostkou pro volbu směru:` +
+      (passingThrough && pendingSteps > 0 ? ` Pak pokračuješ zbývajícími ${pendingSteps} kroky.` : ""),
+    rows,
+    actions: [{ label: "🎲 Hodit kostkou", value: "roll", primary: true }]
+  });
+  const val = rollValue();
+  await animateDice(val);
+  const branch = pickBranch(jr, val);
+  const label = branch.label || routeInfo(branch.route).label;
+  log(`⑂ ${player.name} hodil ${val} (${branchCondition(branch)}) → ${label} (#${branch.targetTileId}).`, routeInfo(branch.route).color);
+  const resultRows = junctionBranches(jr).map((b) => ({
+    condition: branchCondition(b),
+    color: routeInfo(b.route).color,
+    label: b.label || routeInfo(b.route).label,
+    target: '',
+    chosen: branchCondition(b) === branchCondition(branch) && b.targetTileId === branch.targetTileId
+  }));
+  await showDialog({
+    icon: "⑂",
+    title: `${branchCondition(branch)} → ${label}`,
+    player: `${player.name} • <span class="dice-inline">${DICE_FACES[val - 1]}</span>`,
+    message: branch.message || `Vyrážíš po trase: ${label} (#${branch.targetTileId}).`,
+    rows: resultRows
+  });
+  return branch;
+}
+
+/* ---------- pohyb ---------- */
+
+function distanceToFinish(id) {
+  if (id === finishId()) return 0;
+  const queue = [{ id, d: 0 }]; const seen = new Set([id]);
+  while (queue.length) {
+    const { id: cur, d } = queue.shift();
+    for (const nxt of outgoing.get(cur) || []) {
+      if (nxt === finishId()) return d + 1;
+      if (!seen.has(nxt)) { seen.add(nxt); queue.push({ id: nxt, d: d + 1 }); }
+    }
+  }
+  return 9999;
+}
+
+function chooseBackwardId(currentId) {
+  const cur = tileById(currentId);
+  const cands = (incoming.get(currentId) || []).map(tileById).filter(Boolean);
+  if (!cands.length) return null;
+  if (cands.length === 1) return cands[0].id;
+  const curDist = distanceToFinish(currentId);
+  const scored = cands.map((c) => {
+    const dist = distanceToFinish(c.id);
+    let score = 0;
+    if (cur && c.route === cur.route) score += 100;
+    if (cur && c.secondaryRoute && c.secondaryRoute === cur.route) score += 60;
+    if (cur && cur.secondaryRoute && cur.secondaryRoute === c.route) score += 40;
+    if (dist === curDist + 1) score += 30;
+    else if (dist > curDist) score += 10;
+    if (c.type === "junction") score += 5;
+    if (c.type === "start") score += 5;
+    return { id: c.id, score, dist };
+  });
+  scored.sort((a, b) => b.score - a.score || b.dist - a.dist || a.id - b.id);
+  return scored[0].id;
+}
+
+async function moveBackward(player, steps) {
+  const path = [player.tileId];
+  for (let i = 0; i < steps; i++) {
+    let nextId = null;
+    if (player.trail.length >= 2 && player.trail[player.trail.length - 1] === player.tileId) {
+      const prev = player.trail[player.trail.length - 2];
+      if ((incoming.get(player.tileId) || []).includes(prev)) {
+        nextId = prev; player.trail.pop();
+      }
+    }
+    if (nextId === null) {
+      nextId = chooseBackwardId(player.tileId);
+      if (nextId === null) break;
+      if (player.trail.includes(nextId)) player.trail = player.trail.slice(0, player.trail.lastIndexOf(nextId) + 1);
+      else player.trail = [nextId];
+    }
+    player.tileId = nextId;
+    path.push(nextId);
+    refresh();
+    pawnStepSound();
+    await sleep(520);
+    if (nextId === startId()) break;
+  }
+  if (path.length > 1) log(`↩ ${player.name} se vrací zpět: ${path.map((id) => "#" + id).join(" → ")}.`, player.color);
+}
+
+function resetJumpState(player) {
+  player.chosenBranch = null;
+  player.reverseRoute = null;
+  player.repeatTileId = null;
+}
+
+/* Pohyb vpřed o daný počet kroků; na konci vyhodnotí dopadové políčko.
+   Vrací "reroll", pokud má tah zůstat hráči, jinak null. */
+async function moveForward(player, steps) {
+  let left = steps;
+  while (left > 0) {
+    const cur = tileById(player.tileId);
+
+    if (cur.type === "finish") {
+      // Přesný hod do cíle: přehozené kroky se odrazí zpět.
+      log(`🏆 ${player.name} přehodil cíl o ${left} – odráží se zpět.`, player.color);
+      await showDialog({
+        icon: "🏆", title: "Přehozený cíl!", player: player.name,
+        message: `Do cíle se musíš trefit přesně. Přebytečné kroky tě odráží zpět o ${left} polí!`
+      });
+      await moveBackward(player, left);
+      return resolveLanding(player);
+    }
+
+    let nextId = null;
+    if (player.chosenBranch) {
+      const branch = player.chosenBranch;
+      player.chosenBranch = null;
+      if (branch.reverseUntilTileId) {
+        player.reverseRoute = { route: branch.route, untilTileId: branch.reverseUntilTileId };
+        log(`↩ ${player.name} jde v protisměru až k políčku #${branch.reverseUntilTileId}.`, routeInfo(branch.route).color);
+      }
+      nextId = branch.targetTileId;
+    } else if (player.reverseRoute && player.tileId !== player.reverseRoute.untilTileId) {
+      const prev = (incoming.get(player.tileId) || [])
+        .find((id) => tileById(id) && tileById(id).route === player.reverseRoute.route);
+      if (prev) nextId = prev;
+      else player.reverseRoute = null;
+    }
+    if (nextId === null && cur.junctionRule) {
+      // Stojí na křižovatce bez zvoleného směru (např. po teleportu).
+      const branch = await rollDirection(player, cur, true, left);
+      if (branch.teleportTileId) return junctionTeleport(player, branch);
+      player.chosenBranch = branch;
+      continue;
+    }
+    if (nextId === null) {
+      const outs = outgoing.get(player.tileId) || [];
+      if (!outs.length) {
+        log(`${player.name} narazil na konec cesty (#${player.tileId}).`, player.color);
+        return resolveLanding(player);
+      }
+      nextId = outs.find((id) => tileById(id) && tileById(id).route === cur.route) || outs[0];
+    }
+
+    player.tileId = nextId;
+    if (player.trail[player.trail.length - 1] !== nextId) player.trail.push(nextId);
+    left -= 1;
+    if (player.reverseRoute && nextId === player.reverseRoute.untilTileId) player.reverseRoute = null;
+    refresh();
+    pawnStepSound();
+    await sleep(560);
+
+    const landed = tileById(nextId);
+    if (landed.junctionRule && left > 0) {
+      const branch = await rollDirection(player, landed, true, left);
+      if (branch.teleportTileId) return junctionTeleport(player, branch);
+      player.chosenBranch = branch;
+    }
+  }
+  return resolveLanding(player);
+}
+
+async function junctionTeleport(player, branch) {
+  player.tileId = branch.teleportTileId;
+  player.trail = [branch.teleportTileId];
+  resetJumpState(player);
+  log(`🚌 ${player.name} se přesunul na políčko #${branch.teleportTileId}.`, player.color);
+  refresh();
+  await sleep(200);
+  return resolveLanding(player);
+}
+
+/* Vyhodnocení políčka, na kterém hráč skončil pohyb. */
+async function resolveLanding(player) {
+  const tile = tileById(player.tileId);
+  if (!tile) return null;
+  if (tile.type === "finish") return declareWinner(player);
+
+  if (tile.junctionRule) {
+    const picked = pickTileEvent(tile);
+    if (picked) {
+      const r = await executeEvent(player, tile, picked);
+      if (game.winner) return null;
+      if (player.tileId !== tile.id) return r;
+      if (r === "reroll") return r;
+    }
+    // Přesné došlápnutí: hod na směr teď, hod na pohyb příští tah.
+    const branch = await rollDirection(player, tile, false, 0);
+    if (branch.teleportTileId) return junctionTeleport(player, branch);
+    player.chosenBranch = branch;
+    log(`⑂ ${player.name} příští tah pokračuje směrem #${branch.targetTileId}.`, player.color);
+    return null;
+  }
+
+  const picked = pickTileEvent(tile);
+  if (picked) return executeEvent(player, tile, picked);
+  return null;
+}
+
+async function declareWinner(player) {
+  game.winner = player;
+  refresh();
+  $("btnDice").disabled = true;
+  $("turnLabel").textContent = `🏆 Vítěz: ${player.name}`;
+  setStatus("Hra skončila. Klikni na Nová hra pro další partii.");
+  log(`🏆 ${player.name} VYHRÁL HRU!`, player.color);
+  await showDialog({
+    icon: "🏆", title: "Vítězství!", player: player.name,
+    message: (tileById(finishId()) || {}).message || "Gratulujeme, dorazil jsi jako první do cíle v Lokti!",
+    actions: [{ label: "↺ Hrát znovu", value: "again", primary: true }, { label: "Zavřít", value: null }]
+  }).then((v) => { if (v === "again") showSetup(); });
+  return null;
+}
+
+/* ---------- pravidla políček ---------- */
+
+function pickTileEvent(tile) {
+  const evs = Array.isArray(tile.events) ? tile.events : [];
+  if (!evs.length) return null;
+  const mode = tile.eventMode || "cycle";
+  if (mode === "random") {
+    const idx = Math.floor(Math.random() * evs.length);
+    return { ev: evs[idx], idx, total: evs.length };
+  }
+  const cursor = game.tileEventCursor[tile.id] || 0;
+  if (mode === "once_then_none") {
+    if (cursor >= evs.length) return null;
+    game.tileEventCursor[tile.id] = cursor + 1;
+    return { ev: evs[cursor], idx: cursor, total: evs.length };
+  }
+  if (mode === "once_then_last") {
+    const idx = Math.min(cursor, evs.length - 1);
+    game.tileEventCursor[tile.id] = cursor + 1;
+    return { ev: evs[idx], idx, total: evs.length };
+  }
+  const idx = cursor % evs.length;
+  game.tileEventCursor[tile.id] = cursor + 1;
+  return { ev: evs[idx], idx, total: evs.length };
+}
+
+function riskSuccess(ev, roll) {
+  switch (ev.successMode) {
+    case "max": return roll <= (Number(ev.successMax) || 3);
+    case "even": return roll % 2 === 0;
+    case "odd": return roll % 2 === 1;
+    default: return roll >= (Number(ev.successMin) || 4);
+  }
+}
+function riskText(ev) {
+  switch (ev.successMode) {
+    case "max": return `1–${Number(ev.successMax) || 3}`;
+    case "even": return "sudé (2, 4, 6)";
+    case "odd": return "liché (1, 3, 5)";
+    default: return `${Number(ev.successMin) || 4}–6`;
+  }
+}
+
+/* Provede pravidlo; vrací "reroll" nebo null. */
+async function executeEvent(player, tile, picked) {
+  const { ev, idx, total } = picked;
+  const seq = total >= 2 ? ` • pravidlo ${idx + 1} z ${total}` : "";
+  return executeEffect(player, tile, ev, ev.title || tile.name || `Políčko #${tile.id}`, seq);
+}
+
+async function executeEffect(player, tile, ev, title, seq = "") {
+  const val = Number(ev.value) || 0;
+  const who = player.name + seq;
+
+  if (TRAP_TYPES.has(ev.type) && player.shield) {
+    player.shield = false;
+    log(`🛡 ${player.name}: štít zablokoval nástrahu na #${tile.id}!`, "#229954");
+    await showDialog({
+      icon: "🛡", title: "Štít tě zachránil!", player: who,
+      message: `Ochranný štít zrušil nástrahu${ev.message ? ` (${ev.message})` : ""}.`
+    });
+    refresh();
+    return null;
+  }
+
+  switch (ev.type) {
+    case "none":
+      if (ev.message) await showDialog({ icon: "📜", title, player: who, message: ev.message });
+      return null;
+
+    case "trap_skip": {
+      const turns = val || 1;
+      player.skipTurns += turns;
+      log(`⏸ ${player.name}: ${turns} kolo(a) nehraje.`, "#c0392b");
+      await showDialog({ icon: "⏸", title, player: who, message: ev.message || `Stojíš ${turns} kolo(a).` });
+      refresh();
+      return null;
+    }
+
+    case "wait_repeat": {
+      const turns = val || 1;
+      player.skipTurns += turns;
+      player.repeatTileId = tile.id;
+      log(`⏳ ${player.name}: čeká ${turns} kola, pak se výzva #${tile.id} zopakuje.`, "#c0392b");
+      await showDialog({ icon: "⏳", title, player: who, message: ev.message || `Čekáš ${turns} kola a pak se výzva tohoto políčka zopakuje.` });
+      refresh();
+      return null;
+    }
+
+    case "dice_skip": {
+      await showDialog({
+        icon: "🎲", title, player: who,
+        message: ev.message || "Hoď kostkou. Jaké číslo ti padne, tolik kol nehraješ.",
+        actions: [{ label: "🎲 Hodit kostkou", value: "roll", primary: true }]
+      });
+      const roll = rollValue();
+      await animateDice(roll);
+      player.skipTurns += roll;
+      log(`🎲 ${player.name} hodil ${roll} – zdrží se ${roll} kolo(a).`, "#c0392b");
+      await showDialog({
+        icon: "🍺", title: `Padlo ${roll}!`, player: who,
+        message: `Padlo ti ${roll}. Tolik kol se tu zdržíš – ${roll} kolo(a) nehraješ.`
+      });
+      refresh();
+      return null;
+    }
+
+    case "hill_climb": {
+      const target = val || 12;
+      let sum = 0, rolls = 0;
+      log(`⛰️ ${player.name} leze na kopec na #${tile.id} (cíl součet ${target}).`, "#6d4c2f");
+      await showDialog({
+        icon: "⛰️", title, player: who,
+        message: ev.message || `Prudký kopec a špatná stezka. Házej a sčítej do ${target}. Jednička = skluz zpět o 2.`,
+        actions: [{ label: "🎲 Začít lézt", value: "roll", primary: true }]
+      });
+      while (true) {
+        const roll = rollValue();
+        rolls += 1;
+        await animateDice(roll);
+        if (roll === 1) {
+          log(`⛰️ ${player.name} hodil 1 – sklouzl zpět.`, "#c0392b");
+          await showDialog({
+            icon: "⛰️", title: "POSOUVÁM TĚ O 2 POLÍ ZPĚT!", player: who,
+            message: "Padla ti 1. Po špatné stezce jsi sklouzl zpět o 2 pole. ⬅️ Posouvám tě o 2 polí zpět!"
+          });
+          await moveBackward(player, 2);
+          return resolveLanding(player);
+        }
+        sum += roll;
+        log(`⛰️ ${player.name} hodil ${roll}, součet ${sum}/${target}.`, player.color);
+        if (sum >= target) {
+          const extra = Math.max(0, rolls - 2);
+          if (extra > 0 && player.shield) {
+            player.shield = false;
+            log(`🛡 ${player.name}: štít zrušil čekání navíc po výšlapu!`, "#229954");
+            await showDialog({
+              icon: "🏔️", title: "Jsi nahoře!", player: who,
+              message: `Součet ${sum} – výšlap jsi zvládl na ${rolls} hody. Štít tě zachránil před čekáním navíc!`
+            });
+          } else {
+            if (extra > 0) player.skipTurns += extra;
+            await showDialog({
+              icon: "🏔️", title: "Jsi nahoře!", player: who,
+              message: `Součet ${sum} – výšlap jsi zvládl na ${rolls} hody.${extra > 0 ? ` Stálo tě to ale čas: ${extra} kolo(a) nehraješ.` : " A ještě rychle!"}`
+            });
+          }
+          refresh();
+          return null;
+        }
+        await showDialog({
+          icon: "⛰️", title: `Součet ${sum} / ${target}`, player: who,
+          message: `Padlo ti ${roll}. Ještě nejsi nahoře, lezeš dál. Pozor, jednička znamená skluz zpět!`,
+          actions: [{ label: "🎲 Lézt dál", value: "roll", primary: true }]
+        });
+      }
+    }
+
+    case "trap_back": {
+      const steps = val || 1;
+      log(`↩ ${player.name}: zpět o ${steps} polí.`, "#c0392b");
+      await showDialog({
+        icon: "↩", title: `POSOUVÁM TĚ O ${steps} POLÍ ZPĚT!`, player: who,
+        message: `${ev.message || ""} ⬅️ Posouvám tě o ${steps} polí zpět!`.trim()
+      });
+      await moveBackward(player, steps);
+      return resolveLanding(player);
+    }
+
+    case "trap_start": {
+      log(`⚠ ${player.name} se vrací na START!`, "#c0392b");
+      await showDialog({
+        icon: "⚠", title: "POSOUVÁM TĚ ZPĚT NA START!", player: who,
+        message: `${ev.message || ""} ⬅️ Posouvám tě zpět na START!`.trim()
+      });
+      player.tileId = startId();
+      player.trail = [startId()];
+      resetJumpState(player);
+      player.needsStartRoll = true;
+      refresh();
+      return null;
+    }
+
+    case "bonus_forward": {
+      const steps = val || 1;
+      log(`↪ ${player.name}: bonus +${steps} vpřed!`, "#229954");
+      await showDialog({
+        icon: "↪", title: `POSOUVÁM TĚ O ${steps} POLÍ VPŘED!`, player: who,
+        message: `${ev.message || ""} ➡️ Posouvám tě o ${steps} polí vpřed!`.trim()
+      });
+      return moveForward(player, steps);
+    }
+
+    case "bonus_reroll":
+      log(`🎲 ${player.name} hází znovu!`, "#229954");
+      await showDialog({ icon: "🎲", title, player: who, message: ev.message || "Máš bonusový hod kostkou!" });
+      return "reroll";
+
+    case "double_next":
+      player.doubleNext = true;
+      log(`⚡ ${player.name}: dvojitý hod v příštím kole!`, "#229954");
+      await showDialog({ icon: "⚡", title, player: who, message: ev.message || "V příštím tahu se tvůj hod kostkou zdvojnásobí!" });
+      refresh();
+      return null;
+
+    case "half_next":
+      player.halfNext = true;
+      await showDialog({ icon: "🐌", title, player: who, message: ev.message || "Příští hod kostkou se vydělí dvěma (min. 1)." });
+      refresh();
+      return null;
+
+    case "shield":
+      player.shield = true;
+      log(`🛡 ${player.name} získal ochranný štít!`, "#229954");
+      await showDialog({ icon: "🛡", title, player: who, message: ev.message || "Získáváš ochranný štít – zruší příští nástrahu!" });
+      refresh();
+      return null;
+
+    case "teleport": {
+      const targetId = ev.targetTileId;
+      if (!targetId || !tileById(targetId)) {
+        if (ev.message) await showDialog({ icon: "🌀", title, player: who, message: ev.message });
+        return null;
+      }
+      log(`🌀 ${player.name} se přesouvá na #${targetId}.`, "#7b1fa2");
+      await showDialog({
+        icon: "🌀", title: `PŘESOUVÁM TĚ NA POLÍČKO #${targetId}!`, player: who,
+        message: `${ev.message || ""} 🌀 Přesouvám tě na políčko #${targetId}!`.trim()
+      });
+      player.tileId = targetId;
+      player.trail = [targetId];
+      resetJumpState(player);
+      if (targetId === startId()) player.needsStartRoll = true;
+      refresh();
+      await sleep(200);
+      const target = tileById(targetId);
+      if (target.type === "finish") return declareWinner(player);
+      if (target.junctionRule) {
+        const branch = await rollDirection(player, target, false, 0);
+        if (branch.teleportTileId) return junctionTeleport(player, branch);
+        player.chosenBranch = branch;
+      }
+      return null;
+    }
+
+    case "choice_ab": {
+      const options = (ev.options || []).slice(0, 2);
+      const choice = await showDialog({
+        icon: "🔀", title, player: who,
+        message: ev.message || "Vyber si, jak budeš pokračovat:",
+        actions: options.map((o, i) => ({
+          label: `${i === 0 ? "A" : "B"}: ${o.label || (i === 0 ? "Volba A" : "Volba B")}`,
+          value: i, primary: i === 0
+        }))
+      });
+      const opt = options[choice] || options[0];
+      log(`🔀 ${player.name} zvolil: ${opt.label}.`, player.color);
+      return executeSubEffect(player, tile, opt.effect, title, seq);
+    }
+
+    case "risk_roll": {
+      await showDialog({
+        icon: "🎲", title, player: who,
+        message: `${ev.message || "Hoď kostkou na úspěch!"} Úspěch při hodu ${riskText(ev)}.`,
+        actions: [{ label: "🎲 Hodit kostkou", value: "roll", primary: true }]
+      });
+      const roll = rollValue();
+      await animateDice(roll);
+      const ok = riskSuccess(ev, roll);
+      log(`🎲 ${player.name} hodil ${roll} – ${ok ? "ÚSPĚCH" : "NEÚSPĚCH"}.`, ok ? "#229954" : "#c0392b");
+      const result = ok ? ev.successEffect : ev.failEffect;
+      await showDialog({
+        icon: ok ? "✅" : "❌",
+        title: ok ? `Padlo ${roll} – úspěch!` : `Padlo ${roll} – neúspěch!`,
+        player: who,
+        message: (result && result.message) || (ok ? "Povedlo se!" : "Nepovedlo se.")
+      });
+      return executeSubEffect(player, tile, result, title, seq, true);
+    }
+
+    case "dice_table": {
+      await showDialog({
+        icon: "🎲", title, player: who,
+        message: ev.message || "Hoď kostkou a podívej se, co ti padlo.",
+        actions: [{ label: "🎲 Hodit kostkou", value: "roll", primary: true }]
+      });
+      const roll = rollValue();
+      await animateDice(roll);
+      const row = (ev.ranges || []).find((r) => roll >= r.min && roll <= r.max);
+      const result = row ? row.effect : { type: "none", value: 0, targetTileId: null, message: "" };
+      log(`🎲 ${player.name} hodil ${roll}.`, player.color);
+      await showDialog({
+        icon: "🎲", title: `Padlo ${roll}!`, player: who,
+        message: result.message || "Nic se neděje."
+      });
+      return executeSubEffect(player, tile, result, title, seq, true);
+    }
+
+    default:
+      if (ev.message) await showDialog({ icon: "📜", title, player: who, message: ev.message });
+      return null;
+  }
+}
+
+async function executeSubEffect(player, tile, effect, title, seq = "", messageShown = false) {
+  if (!effect || effect.type === "none") {
+    if (effect && effect.message && !messageShown) {
+      await showDialog({ icon: "📜", title, player: player.name + seq, message: effect.message });
+    }
+    return null;
+  }
+  const ev = messageShown ? { ...effect, message: "" } : effect;
+  // Silné hlášky posunů si text doplní samy; ostatní efekty bez hlášky
+  // po zobrazeném výsledku už další dialog nepotřebují.
+  return executeEffect(player, tile, ev, title, seq);
+}
+
+/* ---------- tah hráče ---------- */
+
+async function onDice() {
+  if (!game || game.busy || game.winner) return;
+  const player = current();
+  game.busy = true;
+  $("btnDice").disabled = true;
+  try {
+    if (player.skipTurns > 0) {
+      player.skipTurns -= 1;
+      log(`⏸ ${player.name} toto kolo stojí (zbývá ${player.skipTurns} kol).`, player.color);
+      refresh();
+      if (player.skipTurns === 0 && player.repeatTileId && player.tileId === player.repeatTileId) {
+        const repeatTile = tileById(player.repeatTileId);
+        player.repeatTileId = null;
+        await showDialog({
+          icon: "🔁", title: "Zpět na místě!", player: player.name,
+          message: `Vrátil ses na políčko #${repeatTile.id}${repeatTile.name ? " " + repeatTile.name : ""}. Výzva se opakuje!`
+        });
+        const r = await resolveLanding(player);
+        if (r === "reroll" && !game.winner) { game.busy = false; beginTurn(); return; }
+      } else {
+        await showDialog({
+          icon: "⏸", title: "Přeskočení kola", player: player.name,
+          message: "Toto kolo ještě stojíš na místě."
+        });
+      }
+      game.busy = false;
+      endTurn();
+      return;
+    }
+
+    const val = rollValue();
+    await animateDice(val);
+
+    if (player.needsStartRoll) {
+      const rules = board.rules.startRollRules || [];
+      const rule = rules.find((r) => val >= r.min && val <= r.max) || rules[0];
+      const label = rule.label || routeInfo(rule.route).label;
+      const rows = rules.map((r) => ({ condition: `${r.min}–${r.max}`, color: routeInfo(r.route).color, label: r.label || routeInfo(r.route).label, target: '', chosen: r === rule }));
+      player.needsStartRoll = false;
+      log(`🧭 ${player.name} hodil ${val} → vyráží po trase: ${label} (#${rule.targetTileId}).`, routeInfo(rule.route).color);
+      await showDialog({
+        icon: "🧭", title: `Směr: ${label}`, player: `${player.name} • <span class="dice-inline">${DICE_FACES[val - 1]}</span>`,
+        message: "Pravidlo startu:", rows,
+        footer: "Směr je určený. Teď hoď kostkou pro počet kroků.",
+        actions: [{ label: "🎲 Hodit kostkou", value: "roll", primary: true }]
+      });
+      player.chosenBranch = { targetTileId: rule.targetTileId, route: rule.route };
+      const val2 = rollValue();
+      await animateDice(val2);
+      setStatus(`${player.name} postupuje o ${val2} políček…`);
+      const r2 = await moveForward(player, val2);
+      game.busy = false;
+      if (game.winner) return;
+      if (r2 === "reroll") { setStatus(`${player.name} hází ještě jednou!`); beginTurn(); return; }
+      endTurn();
+      return;
+    }
+
+    if (player.startTargetId) {
+      player.chosenBranch = { targetTileId: player.startTargetId, route: player.startRoute };
+      player.startTargetId = null; player.startRoute = null;
+    }
+    let steps = val;
+    const notes = [];
+    if (player.doubleNext) { steps *= 2; player.doubleNext = false; notes.push("⚡×2"); }
+    if (player.halfNext) { steps = Math.max(1, Math.floor(steps / 2)); player.halfNext = false; notes.push("🐌÷2"); }
+    log(`🎲 ${player.name} hodil ${val}${notes.length ? ` (${notes.join(" ")} → ${steps} políček)` : ""}.`, player.color);
+    setStatus(`${player.name} postupuje o ${steps} políček…`);
+    const r = await moveForward(player, steps);
+    game.busy = false;
+    if (game.winner) return;
+    if (r === "reroll") { setStatus(`${player.name} hází ještě jednou!`); beginTurn(); return; }
+    endTurn();
+  } catch (err) {
+    console.error(err);
+    game.busy = false;
+    setStatus("Něco se pokazilo. Zkus hodit znovu, nebo restartuj hru.");
+    $("btnDice").disabled = false;
+  }
+}
+
+
+/* ---------- online: snapshot, lobby, PeerJS ---------- */
+
+function sendToGuests(msg) {
+  if (online.role !== "host") return;
+  for (const { conn } of online.conns.values()) {
+    try { if (conn.open) conn.send(msg); } catch (e) { /* odpojený host */ }
+  }
+}
+function broadcastState() {
+  if (online.role !== "host" || !online.started || !game) return;
+  sendToGuests({
+    type: "state",
+    players: game.players.map((p) => ({ name: p.name, color: p.color, tileId: p.tileId })),
+    turnIndex: game.turnIndex,
+    winner: game.winner ? game.winner.name : null,
+    turnLabel: $("turnLabel").textContent,
+    turnColor: $("turnLabel").style.color,
+    status: $("statusText").textContent,
+    diceFace: $("diceFace").textContent,
+    diceReady: !$("btnDice").disabled || (game && !game.busy && !game.winner && !online.currentDialog),
+    dialog: online.currentDialog ? online.currentDialog.data : online.panelDialog
+  });
+}
+function applyState(msg) {
+  const prevTiles = game ? game.players.map((p) => p.tileId) : [];
+  game = {
+    players: msg.players.map((p) => ({ ...p })),
+    turnIndex: msg.turnIndex,
+    winner: msg.winner ? { name: msg.winner } : null,
+    busy: true, tileEventCursor: {}
+  };
+  $("setupModal").classList.add("hidden");
+  renderPawns();
+  if (prevTiles.length && msg.players.some((p, i) => prevTiles[i] !== undefined && prevTiles[i] !== p.tileId)) pawnStepSound();
+  $("turnLabel").textContent = msg.turnLabel;
+  $("turnLabel").style.color = msg.turnColor || "";
+  $("statusText").textContent = msg.status;
+  $("diceFace").textContent = msg.diceFace;
+  const myTurn = msg.turnIndex === online.myIndex && !msg.winner;
+  $("btnDice").disabled = !(myTurn && msg.diceReady && !(msg.dialog && msg.dialog.actions && msg.dialog.actions.length));
+  if (msg.dialog) {
+    const clickable = msg.dialog.ownerIndex === online.myIndex;
+    renderDialogContent(msg.dialog, clickable, (i) => {
+      if (online.hostConn && online.hostConn.open) online.hostConn.send({ type: "dialog", index: i });
+    });
+  } else {
+    $("eventModal").classList.add("hidden");
+  }
+}
+function lobbyNames() {
+  const guests = [...online.conns.values()].sort((a, b) => a.index - b.index).map((c) => c.name);
+  return [online.myName || "Hráč 1", ...guests];
+}
+function renderLobby() {
+  const names = online.role === "host" ? lobbyNames() : online.lobbyNames;
+  $("onlinePlayers").innerHTML = names.map((n, i) =>
+    `<div>${i + 1}. ${escapeHtml(n)}${i === 0 ? " (správce)" : ""}</div>`).join("");
+  if (online.role === "host") {
+    $("btnStartOnline").disabled = names.length < 2 || online.started;
+    onlineStatus(online.started ? "Hra běží." :
+      names.length < 2 ? "Čekám na spoluhráče… Pošli jim odkaz." :
+      `Připojeno hráčů: ${names.length}. Můžeš zahájit hru.`);
+  }
+}
+function broadcastLobby() {
+  sendToGuests({ type: "lobby", players: lobbyNames(), started: online.started });
+  renderLobby();
+}
+function peerAvailable() {
+  if (typeof Peer === "undefined") {
+    onlineStatus("Online režim se nepodařilo načíst (PeerJS). Zkontroluj připojení k internetu a zkus stránku obnovit.");
+    return false;
+  }
+  return true;
+}
+function makeRoomCode() {
+  const chars = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+  let code = "";
+  for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
+  return code;
+}
+function createOnlineGame() {
+  if (!peerAvailable()) return;
+  online.role = "host";
+  online.myIndex = 0;
+  online.myName = ($("onlineName").value || "").trim() || "Hráč 1";
+  online.started = false;
+  online.conns.clear();
+  online.disconnected.clear();
+  const attempt = (tries) => {
+    online.code = makeRoomCode();
+    const peer = new Peer("loket-" + online.code.toLowerCase());
+    online.peer = peer;
+    peer.on("open", () => {
+      const link = location.href.split("#")[0] + "#mistnost=" + online.code;
+      $("onlineLink").value = link;
+      $("onlineTitle").textContent = "🌐 Online hra je vytvořená";
+      $("onlineIntro").textContent = "Pošli odkaz kamarádům. Až se připojí, zahaj hru tlačítkem níže.";
+      $("onlineSteps").classList.add("hidden");
+      $("onlineNameLabel").classList.add("hidden");
+      $("onlineName").classList.add("hidden");
+      $("onlineLobby").classList.remove("hidden");
+      $("btnCreateOnline").classList.add("hidden");
+      renderLobby();
+    });
+    peer.on("connection", (conn) => {
+      conn.on("data", (msg) => handleGuestMessage(conn, msg));
+      conn.on("close", () => handleGuestDisconnect(conn));
+      conn.on("error", () => handleGuestDisconnect(conn));
+    });
+    peer.on("error", (err) => {
+      if (err && err.type === "unavailable-id" && tries < 5) { try { peer.destroy(); } catch (e) {} attempt(tries + 1); }
+      else onlineStatus("Online spojení se nepodařilo vytvořit. Zkus to znovu.");
+    });
+  };
+  attempt(0);
+}
+function handleGuestMessage(conn, msg) {
+  if (!msg || typeof msg !== "object") return;
+  if (msg.type === "hello") {
+    if (online.started) { conn.send({ type: "reject", reason: "Hra už běží, připojit se teď nejde." }); return; }
+    if (online.conns.size >= 3) { conn.send({ type: "reject", reason: "Místnost je plná (max. 4 hráči)." }); return; }
+    if (online.conns.has(conn.peer)) return;
+    const index = online.conns.size + 1;
+    online.conns.set(conn.peer, { conn, index, name: String(msg.name || `Hráč ${index + 1}`).slice(0, 24) });
+    conn.send({ type: "welcome", index, players: lobbyNames() });
+    broadcastLobby();
+    return;
+  }
+  const entry = online.conns.get(conn.peer);
+  if (!entry || !online.started || !game) return;
+  if (msg.type === "dice") {
+    if (game.turnIndex === entry.index && !game.busy && !game.winner && !online.currentDialog) onDice();
+  } else if (msg.type === "dialog") {
+    const cur = online.currentDialog;
+    if (cur && cur.ownerIndex === entry.index && cur.values[msg.index] !== undefined) {
+      cur.finish(cur.values[msg.index]);
+    }
+  }
+}
+function handleGuestDisconnect(conn) {
+  const entry = online.conns.get(conn.peer);
+  if (!entry) return;
+  online.conns.delete(conn.peer);
+  if (!online.started) {
+    // přečíslovat lobby podle pořadí připojení
+    [...online.conns.values()].sort((a, b) => a.index - b.index)
+      .forEach((c, i) => { c.index = i + 1; c.conn.send({ type: "welcome", index: c.index, players: lobbyNames() }); });
+    broadcastLobby();
+    return;
+  }
+  online.disconnected.add(entry.index);
+  setStatus(`${entry.name} se odpojil. Hra pokračuje; správce může házet i za něj.`);
+  if (game && game.turnIndex === entry.index && !game.busy && !game.winner) $("btnDice").disabled = false;
+  if (online.currentDialog && online.currentDialog.ownerIndex === entry.index) {
+    renderDialogContent(online.currentDialog.data, true,
+      (i) => online.currentDialog.finish(online.currentDialog.values[i]));
+  }
+  broadcastState();
+}
+function startOnlineGame() {
+  if (online.role !== "host" || online.started) return;
+  const names = lobbyNames();
+  if (names.length < 2) return;
+  online.started = true;
+  $("btnEndOnline").classList.remove("hidden");
+  broadcastLobby();
+  startGameWithNames(names);
+  broadcastState();
+}
+function endOnlineGame() {
+  if (online.role !== "host") return;
+  sendToGuests({ type: "ended" });
+  resetOnline();
+  game = null;
+  renderPawns();
+  $("turnLabel").textContent = "Připravuje se hra…";
+  setStatus("Online hra byla ukončena.");
+  showSetup();
+}
+function resetOnline() {
+  try { if (online.peer) online.peer.destroy(); } catch (e) {}
+  online.role = null; online.peer = null; online.hostConn = null;
+  online.conns.clear(); online.disconnected.clear();
+  online.started = false; online.currentDialog = null; online.panelDialog = null;
+  $("btnEndOnline").classList.add("hidden");
+  $("onlineLobby").classList.add("hidden");
+  $("onlineWaiting").classList.add("hidden");
+  $("onlineLinkBlock").classList.remove("hidden");
+  $("onlineSteps").classList.remove("hidden");
+  if (online.inviteCode) {
+    $("onlineTitle").textContent = "✉️ Byl jsi pozván do hry";
+    $("onlineIntro").textContent = "Správce tě pozval do online hry LOKET. Stačí se připojit a počkat na zahájení.";
+  } else {
+    $("onlineTitle").textContent = "🌐 Vytvoř online hru";
+    $("onlineIntro").textContent = "Jako správce založíš hru a pošleš kamarádům odkaz.";
+  }
+  $("onlineNameLabel").classList.remove("hidden");
+  $("onlineName").classList.remove("hidden");
+  $("btnCreateOnline").classList.toggle("hidden", !!online.inviteCode);
+  $("btnJoinOnline").classList.toggle("hidden", !online.inviteCode);
+  $("btnStartOnline").disabled = true;
+  $("btnStartOnline").classList.remove("hidden");
+}
+function joinOnlineGame(code) {
+  if (!peerAvailable()) return;
+  online.role = "guest";
+  online.code = code;
+  online.myName = ($("onlineName").value || "").trim() || "Hráč";
+  onlineStatus("Připojuju se ke hře…");
+  const peer = new Peer();
+  online.peer = peer;
+  peer.on("open", () => {
+    const conn = peer.connect("loket-" + code.toLowerCase(), { reliable: true });
+    online.hostConn = conn;
+    conn.on("open", () => conn.send({ type: "hello", name: online.myName }));
+    conn.on("data", handleHostMessage);
+    conn.on("close", () => {
+      if (online.role === "guest") {
+        resetOnline();
+        onlineStatus("Správce hru ukončil nebo se odpojil.");
+        showSetup();
+      }
+    });
+    conn.on("error", () => onlineStatus("Spojení se správcem se přerušilo."));
+  });
+  peer.on("error", (err) => {
+    if (err && err.type === "peer-unavailable") onlineStatus("Místnost se nenašla. Zkontroluj odkaz, nebo správce hru ještě nevytvořil.");
+    else onlineStatus("Online připojení se nepodařilo. Zkus to znovu.");
+  });
+}
+function handleHostMessage(msg) {
+  if (!msg || typeof msg !== "object") return;
+  if (msg.type === "welcome") {
+    online.myIndex = msg.index;
+    online.lobbyNames = msg.players || [];
+    $("onlineTitle").textContent = "✉️ Byl jsi pozván do hry";
+    $("onlineIntro").textContent = "Jsi připojený. Teď už jen počkej, než správce hru zahájí.";
+    $("onlineSteps").classList.add("hidden");
+    $("onlineNameLabel").classList.add("hidden");
+    $("onlineName").classList.add("hidden");
+    $("btnJoinOnline").classList.add("hidden");
+    $("onlineLobby").classList.remove("hidden");
+    $("onlineWaiting").classList.remove("hidden");
+    $("onlineLinkBlock").classList.add("hidden");
+    $("btnStartOnline").classList.add("hidden");
+    $("onlineLink").value = location.href;
+    renderLobby();
+    onlineStatus("Čekáš na zahájení hry správcem…");
+  } else if (msg.type === "lobby") {
+    online.lobbyNames = msg.players || [];
+    renderLobby();
+    if (!msg.started) onlineStatus("Čekáš na zahájení hry správcem…");
+  } else if (msg.type === "state") {
+    online.started = true;
+    applyState(msg);
+  } else if (msg.type === "diceAnim") {
+    animateDice(msg.value);
+  } else if (msg.type === "reject") {
+    onlineStatus(msg.reason || "Připojení bylo odmítnuto.");
+  } else if (msg.type === "ended") {
+    resetOnline();
+    game = null;
+    renderPawns();
+    $("turnLabel").textContent = "Připravuje se hra…";
+    setStatus("Správce ukončil hru.");
+    showSetup();
+    onlineStatus("Správce ukončil hru.");
+  }
+}
+function initOnlineUi() {
+  $("btnCreateOnline").addEventListener("click", createOnlineGame);
+  $("btnStartOnline").addEventListener("click", startOnlineGame);
+  $("btnEndOnline").addEventListener("click", endOnlineGame);
+  $("btnCopyLink").addEventListener("click", async () => {
+    const link = $("onlineLink").value;
+    try { await navigator.clipboard.writeText(link); onlineStatus("Odkaz zkopírován. Pošli ho spoluhráčům."); }
+    catch (e) { $("onlineLink").select(); onlineStatus("Odkaz označ a zkopíruj ručně (Ctrl+C)."); }
+  });
+  const m = location.hash.match(/mistnost=([A-Za-z0-9-]+)/);
+  if (m) {
+    online.inviteCode = m[1].toUpperCase();
+    $("onlineTitle").textContent = "✉️ Byl jsi pozván do hry";
+    $("onlineIntro").textContent = "Správce tě pozval do online hry LOKET. Stačí se připojit a počkat na zahájení.";
+    $("onlineSteps").innerHTML = "<li>Napiš své jméno.</li>" +
+      "<li>Klikni na <strong>Připojit se ke hře</strong>.</li>" +
+      "<li>Počkej v lobby, až správce hru zahájí.</li>";
+    $("btnCreateOnline").classList.add("hidden");
+    $("btnJoinOnline").classList.remove("hidden");
+    $("btnJoinOnline").addEventListener("click", () => joinOnlineGame(online.inviteCode));
+  }
+}
+
+/* ---------- start ---------- */
+
+$("btnDice").addEventListener("click", () => { if (online.role !== "guest") onDice(); });
+$("btnRestart").addEventListener("click", () => {
+  if (online.role === "guest") { setStatus("Hru může ukončit nebo restartovat jen správce."); return; }
+  if (online.role === "host" && online.started) { setStatus("Online hru ukončíš tlačítkem Ukončit hru."); return; }
+  if (game && !game.winner && game.busy) return;
+  showSetup();
+});
+$("btnDice").addEventListener("click", () => {
+  if (online.role === "guest") {
+    if (online.hostConn && online.hostConn.open) online.hostConn.send({ type: "dice" });
+  }
+});
+
+initOnlineUi();
+loadBoard().catch((err) => {
+  console.error(err);
+  setStatus("Nepodařilo se načíst hru. Zkontroluj, že běží přes webový server (ne přímo ze souboru).");
+});
