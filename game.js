@@ -142,7 +142,7 @@ function renderPawns() {
     if (!t) return;
     const group = byTile.get(p.tileId);
     const idx = group.indexOf(i);
-    const offset = (idx - (group.length - 1) / 2) * 11;
+    const offset = (idx - (group.length - 1) / 2) * 17;
     const el = document.createElement("div");
     el.className = "pawn" + (game.turnIndex === i && !game.winner ? " active" : "");
     el.style.background = p.color;
@@ -159,32 +159,7 @@ function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
-function renderPlayers() {
-  const box = $("topbarPlayers");
-  if (!box) return;
-  box.replaceChildren();
-  if (!game) return;
-  game.players.forEach((p, i) => {
-    const row = document.createElement("div");
-    row.className = "player-row" + (game.turnIndex === i && !game.winner ? " active" : "");
-    const dot = document.createElement("span");
-    dot.className = "player-dot";
-    dot.style.backgroundColor = safeHexColor(p.color);
-    const name = document.createElement("span");
-    name.className = "player-name";
-    name.textContent = p.name;
-    const info = document.createElement("span");
-    info.className = "player-info";
-    const details = ["Políčko #" + p.tileId];
-    if (p.skipTurns > 0) details.push("stojí " + p.skipTurns + "×");
-    if (p.shield) details.push("štít");
-    if (p.doubleNext) details.push("×2");
-    if (p.halfNext) details.push("½");
-    info.textContent = details.join(" · ");
-    row.append(dot, name, info);
-    box.appendChild(row);
-  });
-}
+function renderPlayers() {}
 function safeHexColor(value) {
   return typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value : "#8a6238";
 }
