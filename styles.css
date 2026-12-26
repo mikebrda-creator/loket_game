@@ -404,11 +404,12 @@ select,input[type=text]{
 .btn-test-mode:hover{opacity:1;background:rgba(123,31,162,.08)}
 
 
-/* alko metr úplně vpravo v topbaru: pergamenový panel, pro každého hráče
-   puntík barvy + celé jméno + počet dílů a pod tím sklenice s dílky */
+/* alko metr v sidebaru pod hlavním panelem: pergamenový panel přes celou
+   šířku sidebaru, pro každého hráče puntík barvy + celé jméno + počet
+   dílů a pod tím sklenice s dílky (grafika stejná jako dřív v topbaru) */
 .alko-meter{
-  flex:0 1 286px;min-width:238px;margin-left:auto;
-  padding:7px 12px 9px;border:1.5px solid rgba(212,175,55,.85);border-radius:14px;
+  width:100%;
+  padding:10px 14px 12px;border:1.5px solid rgba(212,175,55,.85);border-radius:14px;
   background:
     radial-gradient(120% 90% at 50% 0%,rgba(255,226,138,.16),transparent 60%),
     linear-gradient(180deg,rgba(58,38,18,.72),rgba(43,28,13,.55));
@@ -477,19 +478,18 @@ select,input[type=text]{
   display:flex;gap:10px;align-items:center;
 }
 @media (max-width:980px){
-  .alko-meter{flex-basis:248px;min-width:214px;padding:6px 10px 8px}
+  .alko-meter{padding:9px 12px 11px}
   .alko-meter-name{font-size:12px}
   .alko-meter-count{font-size:12px}
   .alko-meter-scale{font-size:10px}
   .topbar-center{padding-left:16px;padding-right:16px}
 }
 @media (max-width:700px){
-  /* na úzké obrazovce střed topbaru na vlastní řádek, alko metr zůstává vpravo */
+  /* na úzké obrazovce střed topbaru na vlastní řádek */
   .topbar{flex-wrap:wrap;row-gap:8px}
   .title-wrap{order:1}
   .topbar-btns{order:2;margin-left:auto}
-  .alko-meter{order:3;flex:1 1 230px;max-width:320px;margin-left:auto}
-  .topbar-center{order:4;flex:1 1 100%;max-width:none}
+  .topbar-center{order:3;flex:1 1 100%;max-width:none}
   .floating-actions{
     left:max(10px,env(safe-area-inset-left));
     bottom:max(10px,env(safe-area-inset-bottom));

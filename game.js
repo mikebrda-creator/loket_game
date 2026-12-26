@@ -431,7 +431,7 @@ function alkoLabel(p) {
   const n = Math.max(0, Number(p && p.beers) || 0);
   return `🍺 ${n} ${dilWord(n)}`;
 }
-/* Vodorovné proužky úplně vpravo v topbaru: pro každého hráče jméno,
+/* Vodorovné proužky v sidebaru pod hlavním panelem: pro každého hráče jméno,
    gauge v barvě figurky s dělením jako na teploměru a počet dílů.
    Stupnice je nejméně 10 dílů a roste po pěti, aby proužky šly porovnat. */
 function updateAlkoMeter() {
