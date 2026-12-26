@@ -376,3 +376,8 @@ select,input[type=text]{
   .turn-dot{width:14px;height:14px;margin-right:8px}
   .topbar-status{font-size:14px}
 }
+
+/* štítek skrytého testovacího režimu (Ctrl+Shift+T) */
+.test-badge{display:inline-flex;align-items:center;padding:7px 12px;border-radius:999px;
+  background:linear-gradient(180deg,#7b1fa2,#4a148c);color:#fff8e7;font-weight:bold;font-size:14px;
+  letter-spacing:.06em;border:2px solid #e1bee7;box-shadow:0 2px 8px rgba(0,0,0,.45);white-space:nowrap}

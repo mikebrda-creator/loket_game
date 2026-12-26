@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>LOKET – desková hra</title>
-<link rel="stylesheet" href="styles.css?v=20261226-nolegend">
+<link rel="stylesheet" href="styles.css?v=20261226-testmode">
 </head>
 <body>
 <header class="topbar">
@@ -34,6 +34,7 @@
     <div id="statusText" class="status-text topbar-status">Načítám desku…</div>
   </div>
   <span class="topbar-btns">
+    <span id="testBadge" class="test-badge hidden" title="Testovací režim pro ladění (Ctrl+Shift+T)">🧪 TEST</span>
     <button id="btnEndOnline" class="btn btn-ghost hidden" type="button">✕ Ukončit hru</button>
     <button id="btnRestart" class="btn btn-ghost" type="button">↺ Nová hra</button>
   </span>
@@ -3479,6 +3480,6 @@
   "annotations": []
 };</script>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-<script src="game.js"></script>
+<script src="game.js?v=20261226-testmode"></script>
 </body>
 </html>

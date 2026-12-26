@@ -28,6 +28,38 @@ const online = {
   panelDialog: null    // host: informační panel bez tlačítek (pravidlo startu)
 };
 function isOnline() { return online.role !== null; }
+
+/* ---------- skrytý testovací režim (Ctrl+Shift+T / Cmd+Shift+T) ---------- */
+let testMode = false;
+let gameAborted = false; // po ukončení testu umlčí doběhávající async tah
+function startTestMode() {
+  if (isOnline() || !board) return; // online místnost nikdy nerušit
+  const name = (($("onlineName") && $("onlineName").value) || "").trim() || "Hráč 1";
+  testMode = true;
+  $("testBadge").classList.remove("hidden");
+  startGameWithNames([name]);
+}
+function stopTestMode() {
+  testMode = false;
+  gameAborted = true;
+  $("testBadge").classList.add("hidden");
+  if (online.currentDialog) online.currentDialog.finish(null);
+  online.panelDialog = null;
+  $("eventModal").classList.add("hidden");
+  $("pawns").innerHTML = "";
+  $("btnDice").disabled = true;
+  setTurnLabel("Připravuje se hra…", null);
+  $("statusText").textContent = "Vytvoř online hru, nebo se připoj přes odkaz.";
+  showSetup();
+}
+document.addEventListener("keydown", (e) => {
+  if (e.repeat) return;
+  if (!(e.ctrlKey || e.metaKey) || !e.shiftKey) return;
+  if (e.code !== "KeyT" && (e.key || "").toLowerCase() !== "t") return;
+  if (isOnline()) return; // během online hry zkratku ignorovat
+  e.preventDefault();
+  if (testMode) stopTestMode(); else startTestMode();
+});
 function onlineStatus(text) { const el = $("onlineStatus"); if (el) el.textContent = text; }
 
 function tileById(id) { return tilesById.get(id) || null; }
@@ -176,8 +208,9 @@ function setTurnLabel(text, color) {
   }
   el.appendChild(document.createTextNode(text));
 }
-function setStatus(text) { $("statusText").textContent = text; broadcastState(); }
+function setStatus(text) { if (gameAborted) return; $("statusText").textContent = text; broadcastState(); }
 function refresh() {
+  if (gameAborted) return;
   renderPawns(); renderPlayers();
   if (game && !game.winner) {
     const p = game.players[game.turnIndex];
@@ -214,8 +247,9 @@ function knock(freq = 180, gainVal = 0.25, dur = 0.09) {
   const ng = ctx.createGain(); ng.gain.value = gainVal * 0.7;
   src.connect(f).connect(ng).connect(ctx.destination); src.start(t);
 }
-function pawnStepSound() { knock(150 + Math.random() * 40, 0.3, 0.1); }
+function pawnStepSound() { if (gameAborted) return; knock(150 + Math.random() * 40, 0.3, 0.1); }
 function diceSound() {
+  if (gameAborted) return;
   for (let i = 0; i < 7; i++) setTimeout(() => knock(500 + Math.random() * 500, 0.16, 0.05), i * 62);
   setTimeout(() => knock(220, 0.28, 0.1), 445);
 }
@@ -292,6 +326,7 @@ function renderDialogContent(d, clickable, onAction) {
   $("eventModal").classList.remove("hidden");
 }
 function showDialog({ icon = "📜", title = "", player = "", diceFace = "", message = "", rows = null, footer = "", actions = null }) {
+  if (gameAborted) return Promise.resolve(null);
   return new Promise((resolve) => {
     const list = actions && actions.length ? actions : [{ label: "Pokračovat", value: null, primary: true }];
     const ownerIndex = game ? game.turnIndex : 0;
@@ -319,6 +354,7 @@ function showDialog({ icon = "📜", title = "", player = "", diceFace = "", mes
 }
 
 async function animateDice(finalValue) {
+  if (gameAborted) return;
   if (online.role === "host") sendToGuests({ type: "diceAnim", value: finalValue });
   diceSound();
   const face = $("diceFace");
@@ -337,6 +373,7 @@ function showSetup() {
   $("setupModal").classList.remove("hidden");
 }
 function startGameWithNames(names) {
+  gameAborted = false;
   game = {
     players: names.map((name, i) => ({
       name,
@@ -359,7 +396,7 @@ function startGameWithNames(names) {
 function current() { return game.players[game.turnIndex]; }
 
 function beginTurn() {
-  if (!game || game.winner) return;
+  if (!game || game.winner || gameAborted) return;
   const p = current();
   refresh();
   $("btnDice").disabled = online.role === "host" && game.turnIndex !== 0 && !online.disconnected.has(game.turnIndex);
@@ -643,7 +680,7 @@ async function declareWinner(player) {
     icon: "🏆", title: "Vítězství!", player: player.name,
     message: (tileById(finishId()) || {}).message || "Gratulujeme, dorazil jsi jako první do cíle v Lokti!",
     actions: [{ label: "↺ Hrát znovu", value: "again", primary: true }, { label: "Zavřít", value: null }]
-  }).then((v) => { if (v === "again") showSetup(); });
+  }).then((v) => { if (v === "again") { if (testMode) stopTestMode(); else showSetup(); } });
   return null;
 }
 
@@ -1389,6 +1426,7 @@ function initOnlineUi() {
 /* ---------- start ---------- */
 
 $("btnRestart").addEventListener("click", () => {
+  if (testMode) { stopTestMode(); return; }
   if (online.role === "guest") { setStatus("Hru může ukončit nebo restartovat jen správce."); return; }
   if (online.role === "host" && online.started) { setStatus("Online hru ukončíš tlačítkem Ukončit hru."); return; }
   if (online.role === "host" && !online.started) resetOnline();
