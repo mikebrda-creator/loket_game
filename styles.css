@@ -402,3 +402,6 @@ select,input[type=text]{
   background:transparent;border:1px dashed rgba(109,76,47,.55);color:#6d4c2f;
   font:inherit;font-size:13px;font-style:italic;cursor:pointer;opacity:.75}
 .btn-test-mode:hover{opacity:1;background:rgba(123,31,162,.08)}
+
+/* počítadlo piv: samostatný nenápadný řádek pod kostkou */
+.beer-counter{margin-top:8px;text-align:center;font-size:15px;font-weight:bold;color:var(--brown)}

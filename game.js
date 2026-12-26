@@ -88,6 +88,7 @@ function stopTestMode() {
   $("eventModal").classList.add("hidden");
   $("pawns").innerHTML = "";
   $("btnDice").disabled = true;
+  hideBeerCounter();
   setTurnLabel("Připravuje se hra…", null);
   $("statusText").textContent = "Vytvoř online hru, nebo se připoj přes odkaz.";
   showSetup();
@@ -281,24 +282,38 @@ function setStatus(text) { if (gameAborted) return; $("statusText").textContent 
 /* Počítadlo vypitých piv – jen pro zábavu, bez vlivu na hru.
    Přičítá se na pitných políčkách podle pole beers / beersFromRoll v datech. */
 function beerLabel(p) { return `🍺 ×${Number(p && p.beers) || 0}`; }
+function updateBeerCounter() {
+  const el = $("beerCounter");
+  if (!el) return;
+  const p = game && game.players ? game.players[game.turnIndex] : null;
+  if (!p) { el.textContent = ""; el.classList.add("hidden"); return; }
+  el.textContent = `🍺 Vypitá piva: ${Number(p.beers) || 0}`;
+  el.classList.remove("hidden");
+}
+function hideBeerCounter() {
+  const el = $("beerCounter");
+  if (el) { el.textContent = ""; el.classList.add("hidden"); }
+}
 function updateTurnLabel() {
   if (!game || game.winner) return;
   const p = game.players[game.turnIndex];
   if (!p) return;
-  if (game.lastCall) setTurnLabel(`🍺 Poslední objednávka: ${p.name} • ${beerLabel(p)}`, p.color);
-  else setTurnLabel(`Na tahu: ${p.name} • ${beerLabel(p)}`, p.color);
+  if (game.lastCall) setTurnLabel(`🍺 Poslední objednávka: ${p.name}`, p.color);
+  else setTurnLabel(`Na tahu: ${p.name}`, p.color);
+  updateBeerCounter();
 }
 function addBeers(player, amount) {
   const n = Number(amount) || 0;
   if (!player || n <= 0) return;
   player.beers = (Number(player.beers) || 0) + n;
-  if (game && game.players[game.turnIndex] === player) updateTurnLabel();
+  updateBeerCounter();
   broadcastState();
 }
 function refresh() {
   if (gameAborted) return;
   renderPawns(); renderPlayers();
   updateTurnLabel();
+  updateBeerCounter();
   broadcastState();
 }
 
@@ -864,7 +879,8 @@ async function declareWinner(player) {
   game.turnIndex = winnerIndex;
   refresh();
   $("btnDice").disabled = true;
-  setTurnLabel(`🏆 Vítěz: ${player.name} • ${beerLabel(player)}`, player.color);
+  setTurnLabel(`🏆 Vítěz: ${player.name}`, player.color);
+  updateBeerCounter();
   setStatus("Hra skončila. Klikni na Nová hra pro další partii.");
   log(`🏆 ${player.name} VYHRÁL HRU!`, player.color);
   const maxBeers = Math.max(...game.players.map((p) => Number(p.beers) || 0));
@@ -1429,6 +1445,7 @@ function applyState(msg) {
   $("setupModal").classList.add("hidden");
   renderPawns();
   renderPlayers();
+  updateBeerCounter();
   if (prevTiles.length && msg.players.some((p, i) => prevTiles[i] !== undefined && prevTiles[i] !== p.tileId)) pawnStepSound();
   setTurnLabel(msg.turnLabel, msg.turnColor);
   $("statusText").textContent = msg.winner
@@ -1702,6 +1719,7 @@ function returnToOnlineLobby() {
   $("pawns").innerHTML = "";
   renderPlayers();
   $("btnDice").disabled = true;
+  hideBeerCounter();
   setTurnLabel("Připravuje se hra…", null);
   $("statusText").textContent = "Čeká se na zahájení další partie.";
   $("onlineTitle").textContent = "🌐 Lobby další partie";
@@ -1729,6 +1747,7 @@ function guestReturnToLobby() {
   $("pawns").innerHTML = "";
   renderPlayers();
   $("btnDice").disabled = true;
+  hideBeerCounter();
   setTurnLabel("Připravuje se hra…", null);
   $("statusText").textContent = "Čekáš na zahájení hry správcem…";
   $("onlineLobby").classList.remove("hidden");
@@ -1752,6 +1771,7 @@ function resetOnline() {
   online.conns.clear(); online.disconnected.clear();
   online.started = false; online.inRematchLobby = false; online.dismissedWinnerDialog = null;
   online.currentDialog = null; online.panelDialog = null;
+  hideBeerCounter();
   $("btnEndOnline").classList.add("hidden");
   $("onlineLobby").classList.add("hidden");
   $("onlineWaiting").classList.add("hidden");
