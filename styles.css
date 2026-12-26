@@ -396,3 +396,9 @@ select,input[type=text]{
 .color-dot.taken,.color-dot:disabled{opacity:.28;filter:grayscale(.85);cursor:not-allowed}
 .color-pick-note{margin:4px 0 10px;font-style:italic;font-size:15px;text-align:left;min-height:1.2em}
 .lobby-dot{display:inline-block;width:14px;height:14px;border-radius:50%;border:2px solid #1a1208;box-shadow:0 0 0 1.5px #fff8e7;margin-right:8px;vertical-align:-2px}
+
+/* nenápadné tlačítko testovacího režimu v patičce úvodní karty */
+.btn-test-mode{display:block;margin:14px auto 2px;padding:6px 14px;border-radius:999px;
+  background:transparent;border:1px dashed rgba(109,76,47,.55);color:#6d4c2f;
+  font:inherit;font-size:13px;font-style:italic;cursor:pointer;opacity:.75}
+.btn-test-mode:hover{opacity:1;background:rgba(123,31,162,.08)}

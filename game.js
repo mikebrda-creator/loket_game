@@ -92,13 +92,27 @@ function stopTestMode() {
   $("statusText").textContent = "Vytvoř online hru, nebo se připoj přes odkaz.";
   showSetup();
 }
+function updateTestButtonVisibility() {
+  const btn = $("btnTestMode");
+  if (btn) btn.classList.toggle("hidden", isOnline());
+}
 document.addEventListener("keydown", (e) => {
   if (e.repeat) return;
-  if (e.code !== "F9" && e.key !== "F9") return; // F9 – testovací režim
+  const isF9 = e.code === "F9" || e.key === "F9";
+  const isCtrlAltT = e.ctrlKey && e.altKey && (e.code === "KeyT" || (e.key || "").toLowerCase() === "t");
+  const isCtrlShiftT = (e.ctrlKey || e.metaKey) && e.shiftKey && (e.code === "KeyT" || (e.key || "").toLowerCase() === "t");
+  if (!isF9 && !isCtrlAltT && !isCtrlShiftT) return;
   if (isOnline()) return; // během online hry zkratku ignorovat
   e.preventDefault();
   if (testMode) stopTestMode(); else startTestMode();
 });
+/* Tlačítko navázat hned (skript je na konci stránky), nečekat na DOMContentLoaded. */
+(function bindTestButton() {
+  const btn = $("btnTestMode");
+  if (btn) btn.addEventListener("click", () => { if (!isOnline() && !testMode) startTestMode(); });
+  updateTestButtonVisibility();
+  setInterval(updateTestButtonVisibility, 700);
+})();
 function onlineStatus(text) { const el = $("onlineStatus"); if (el) el.textContent = text; }
 
 function tileById(id) { return tilesById.get(id) || null; }
