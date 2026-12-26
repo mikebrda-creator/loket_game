@@ -12,6 +12,7 @@ let tilesById = new Map();
 let outgoing = new Map();
 let incoming = new Map();
 let game = null;
+let gameLogEntries = [];
 
 /* ---------- online režim přes odkaz (PeerJS, hostitel je autorita) ---------- */
 const online = {
@@ -155,13 +156,62 @@ function renderPawns() {
   });
 }
 
-function renderPlayers() {}
-
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
-function log() {}
+function renderPlayers() {
+  const box = $("playersList");
+  if (!box) return;
+  box.replaceChildren();
+  if (!game) return;
+  game.players.forEach((p, i) => {
+    const row = document.createElement("div");
+    row.className = "player-row" + (game.turnIndex === i && !game.winner ? " active" : "");
+    const dot = document.createElement("span");
+    dot.className = "player-dot";
+    dot.style.backgroundColor = safeHexColor(p.color);
+    const name = document.createElement("span");
+    name.className = "player-name";
+    name.textContent = p.name;
+    const info = document.createElement("span");
+    info.className = "player-info";
+    const details = ["Políčko #" + p.tileId];
+    if (p.skipTurns > 0) details.push("stojí " + p.skipTurns + "×");
+    if (p.shield) details.push("štít");
+    if (p.doubleNext) details.push("×2");
+    if (p.halfNext) details.push("½");
+    info.textContent = details.join(" · ");
+    row.append(dot, name, info);
+    box.appendChild(row);
+  });
+}
+function safeHexColor(value) {
+  return typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value : "#8a6238";
+}
+function renderGameLog() {
+  const box = $("gameLog");
+  if (!box) return;
+  box.replaceChildren();
+  for (const entry of gameLogEntries.slice(-80)) {
+    const row = document.createElement("div");
+    row.className = "game-log-entry";
+    const mark = document.createElement("span");
+    mark.className = "game-log-mark";
+    mark.style.backgroundColor = safeHexColor(entry.color);
+    const text = document.createElement("span");
+    text.textContent = entry.text;
+    row.append(mark, text);
+    box.appendChild(row);
+  }
+  box.scrollTop = box.scrollHeight;
+}
+function log(message, color = "#6d4c2f") {
+  gameLogEntries.push({ text: String(message), color: safeHexColor(color) });
+  if (gameLogEntries.length > 80) gameLogEntries.splice(0, gameLogEntries.length - 80);
+  renderGameLog();
+  broadcastState();
+}
 
 function setStatus(text) { $("statusText").textContent = text; broadcastState(); }
 function refresh() {
@@ -240,7 +290,17 @@ function renderDialogContent(d, clickable, onAction) {
     seal.style.color = d.sealDark ? "#ffffff" : "#111111";
   }
   $("eventTitle").textContent = d.title || "";
-  $("eventPlayer").innerHTML = d.player || "";
+  const playerEl = $("eventPlayer");
+  playerEl.replaceChildren();
+  const playerName = document.createElement("span");
+  playerName.textContent = d.player || "";
+  playerEl.appendChild(playerName);
+  if (d.diceFace) {
+    const dice = document.createElement("span");
+    dice.className = "dice-inline";
+    dice.textContent = d.diceFace;
+    playerEl.append(" • ", dice);
+  }
   $("eventMessage").innerHTML = d.messageHTML || "";
   const rowsBox = $("eventRows");
   rowsBox.innerHTML = "";
@@ -268,12 +328,12 @@ function renderDialogContent(d, clickable, onAction) {
   });
   $("eventModal").classList.remove("hidden");
 }
-function showDialog({ icon = "📜", title = "", player = "", message = "", rows = null, footer = "", actions = null }) {
+function showDialog({ icon = "📜", title = "", player = "", diceFace = "", message = "", rows = null, footer = "", actions = null }) {
   return new Promise((resolve) => {
     const list = actions && actions.length ? actions : [{ label: "Pokračovat", value: null, primary: true }];
     const ownerIndex = game ? game.turnIndex : 0;
     const data = {
-      icon, title: replaceRefs(title), player,
+      icon, title: replaceRefs(title), player, diceFace,
       messageHTML: boldKeyEvents(message),
       rows: rows || null, footer: replaceRefs(footer),
       actions: list.map((a) => ({ label: a.label, primary: !!a.primary })),
@@ -314,6 +374,8 @@ function showSetup() {
   $("setupModal").classList.remove("hidden");
 }
 function startGameWithNames(names) {
+  gameLogEntries = [];
+  renderGameLog();
   game = {
     players: names.map((name, i) => ({
       name,
@@ -429,7 +491,7 @@ async function rollDirection(player, tile, passingThrough, pendingSteps) {
   await showDialog({
     icon: "⑂",
     title: `${branchCondition(branch)} → ${label}`,
-    player: `${player.name} • <span class="dice-inline">${DICE_FACES[val - 1]}</span>`,
+    player: player.name, diceFace: DICE_FACES[val - 1],
     message: branch.message || `Vyrážíš po trase: ${label} (#${branch.targetTileId}).`,
     rows: resultRows
   });
@@ -984,7 +1046,7 @@ async function onDice() {
       player.needsStartRoll = false;
       log(`🧭 ${player.name} hodil ${val} → vyráží po trase: ${label} (#${rule.targetTileId}).`, routeInfo(rule.route).color);
       await showDialog({
-        icon: "🧭", title: `Směr: ${label}`, player: `${player.name} • <span class="dice-inline">${DICE_FACES[val - 1]}</span>`,
+        icon: "🧭", title: `Směr: ${label}`, player: player.name, diceFace: DICE_FACES[val - 1],
         message: "Pravidlo startu:", rows,
         footer: "Směr je určený. Teď hoď kostkou pro počet kroků.",
         actions: [{ label: "🎲 Hodit kostkou", value: "roll", primary: true }]
@@ -1045,6 +1107,7 @@ function broadcastState() {
     status: $("statusText").textContent,
     diceFace: $("diceFace").textContent,
     diceReady: !$("btnDice").disabled || (game && !game.busy && !game.winner && !online.currentDialog),
+    logs: gameLogEntries.slice(-80),
     dialog: online.currentDialog ? online.currentDialog.data : online.panelDialog
   });
 }
@@ -1057,7 +1120,10 @@ function applyState(msg) {
     busy: true, tileEventCursor: {}
   };
   $("setupModal").classList.add("hidden");
+  gameLogEntries = Array.isArray(msg.logs) ? msg.logs.filter((entry) => entry && typeof entry.text === "string").slice(-80).map((entry) => ({ text: entry.text.slice(0, 500), color: safeHexColor(entry.color) })) : [];
   renderPawns();
+  renderPlayers();
+  renderGameLog();
   if (prevTiles.length && msg.players.some((p, i) => prevTiles[i] !== undefined && prevTiles[i] !== p.tileId)) pawnStepSound();
   $("turnLabel").textContent = msg.turnLabel;
   $("turnLabel").style.color = msg.turnColor || "";
@@ -1107,7 +1173,9 @@ function makeRoomCode() {
   return code;
 }
 function createOnlineGame() {
-  if (!peerAvailable()) return;
+  if (!peerAvailable() || online.peer) return;
+  const createButton = $("btnCreateOnline");
+  createButton.disabled = true;
   online.role = "host";
   online.myIndex = 0;
   online.myName = ($("onlineName").value || "").trim() || "Hráč 1";
@@ -1119,6 +1187,7 @@ function createOnlineGame() {
     const peer = new Peer("loket-" + online.code.toLowerCase());
     online.peer = peer;
     peer.on("open", () => {
+      if (online.peer !== peer) return;
       const link = location.href.split("#")[0] + "#mistnost=" + online.code;
       $("onlineLink").value = link;
       $("onlineTitle").textContent = "🌐 Online hra je vytvořená";
@@ -1127,17 +1196,28 @@ function createOnlineGame() {
       $("onlineNameLabel").classList.add("hidden");
       $("onlineName").classList.add("hidden");
       $("onlineLobby").classList.remove("hidden");
-      $("btnCreateOnline").classList.add("hidden");
+      createButton.classList.add("hidden");
       renderLobby();
     });
     peer.on("connection", (conn) => {
+      if (online.peer !== peer) { conn.close(); return; }
       conn.on("data", (msg) => handleGuestMessage(conn, msg));
       conn.on("close", () => handleGuestDisconnect(conn));
       conn.on("error", () => handleGuestDisconnect(conn));
     });
     peer.on("error", (err) => {
-      if (err && err.type === "unavailable-id" && tries < 5) { try { peer.destroy(); } catch (e) {} attempt(tries + 1); }
-      else onlineStatus("Online spojení se nepodařilo vytvořit. Zkus to znovu.");
+      if (online.peer !== peer) return;
+      if (err && err.type === "unavailable-id" && tries < 5) {
+        online.peer = null;
+        try { peer.destroy(); } catch (e) {}
+        attempt(tries + 1);
+        return;
+      }
+      online.peer = null;
+      online.role = null;
+      try { peer.destroy(); } catch (e) {}
+      createButton.disabled = false;
+      onlineStatus("Online spojení se nepodařilo vytvořit. Zkus to znovu.");
     });
   };
   attempt(0);
@@ -1226,21 +1306,38 @@ function resetOnline() {
   $("onlineName").classList.remove("hidden");
   $("btnCreateOnline").classList.toggle("hidden", !!online.inviteCode);
   $("btnJoinOnline").classList.toggle("hidden", !online.inviteCode);
+  $("btnJoinOnline").disabled = false;
+  $("btnCreateOnline").disabled = false;
   $("btnStartOnline").disabled = true;
   $("btnStartOnline").classList.remove("hidden");
 }
 function joinOnlineGame(code) {
-  if (!peerAvailable()) return;
+  if (!peerAvailable() || online.peer) return;
+  const joinButton = $("btnJoinOnline");
+  joinButton.disabled = true;
   online.role = "guest";
   online.code = code;
   online.myName = ($("onlineName").value || "").trim() || "Hráč";
   onlineStatus("Připojuju se ke hře…");
   const peer = new Peer();
   online.peer = peer;
+  const failJoin = (message) => {
+    if (online.peer === peer) {
+      online.peer = null;
+      online.hostConn = null;
+      online.role = null;
+    }
+    try { peer.destroy(); } catch (e) {}
+    joinButton.disabled = false;
+    onlineStatus(message);
+  };
   peer.on("open", () => {
+    if (online.peer !== peer || online.role !== "guest") return;
     const conn = peer.connect("loket-" + code.toLowerCase(), { reliable: true });
     online.hostConn = conn;
-    conn.on("open", () => conn.send({ type: "hello", name: online.myName }));
+    conn.on("open", () => {
+      if (online.peer === peer && online.role === "guest") conn.send({ type: "hello", name: online.myName });
+    });
     conn.on("data", handleHostMessage);
     conn.on("close", () => {
       if (online.role === "guest") {
@@ -1249,11 +1346,12 @@ function joinOnlineGame(code) {
         showSetup();
       }
     });
-    conn.on("error", () => onlineStatus("Spojení se správcem se přerušilo."));
+    conn.on("error", () => failJoin("Spojení se správcem se přerušilo. Zkus to znovu."));
   });
   peer.on("error", (err) => {
-    if (err && err.type === "peer-unavailable") onlineStatus("Místnost se nenašla. Zkontroluj odkaz, nebo správce hru ještě nevytvořil.");
-    else onlineStatus("Online připojení se nepodařilo. Zkus to znovu.");
+    if (online.peer !== peer) return;
+    if (err && err.type === "peer-unavailable") failJoin("Místnost se nenašla. Zkontroluj odkaz, nebo správce hru ještě nevytvořil.");
+    else failJoin("Online připojení se nepodařilo. Zkus to znovu.");
   });
 }
 function handleHostMessage(msg) {
@@ -1320,17 +1418,20 @@ function initOnlineUi() {
 
 /* ---------- start ---------- */
 
-$("btnDice").addEventListener("click", () => { if (online.role !== "guest") onDice(); });
 $("btnRestart").addEventListener("click", () => {
   if (online.role === "guest") { setStatus("Hru může ukončit nebo restartovat jen správce."); return; }
   if (online.role === "host" && online.started) { setStatus("Online hru ukončíš tlačítkem Ukončit hru."); return; }
+  if (online.role === "host" && !online.started) resetOnline();
   if (game && !game.winner && game.busy) return;
   showSetup();
 });
 $("btnDice").addEventListener("click", () => {
+  if ($("btnDice").disabled) return;
   if (online.role === "guest") {
     if (online.hostConn && online.hostConn.open) online.hostConn.send({ type: "dice" });
+    return;
   }
+  void onDice();
 });
 
 initOnlineUi();
