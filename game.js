@@ -1372,6 +1372,7 @@ function handleHostMessage(msg) {
     resetOnline();
     game = null;
     renderPawns();
+    renderPlayers();
     $("turnLabel").textContent = "Připravuje se hra…";
     setStatus("Správce ukončil hru.");
     showSetup();
