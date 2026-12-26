@@ -355,7 +355,7 @@
   {
    "id": 7,
    "label": "7",
-   "name": "",
+   "name": "Hospoda Gastro",
    "x": 233.10865141640772,
    "y": 197.88377509124604,
    "route": "green",
@@ -363,9 +363,100 @@
    "icon": "",
    "value": 0,
    "targetTileId": null,
-   "message": "",
-   "aiNote": "",
-   "secondaryRoute": null
+   "message": "V Gastru voní guláš a hospodský tě vítá jako štamgasta: „Dáš si poctivé menu, nebo zkusíš moji výzvu? Kdo ji dá, tomu naliju na účet podniku!“ Vyber si, jak moc si věříš.",
+   "aiNote": "Hospoda Gastro: volba A poctivé menu = 2 piva a guláš, hod 4–6 posun o 2 pole vpřed, hod 1–3 poobědová únava a 1 kolo stání. Volba B výzva hospodského = 3 panáky a tabulkový hod: 6 hod ještě jednou, 4–5 posun o 2 pole vpřed, 2–3 vrávorání o 2 pole zpět, 1 usnutí u stolu, 2 kola stání a ještě jedno pivo ze soucitu do počítadla.",
+   "secondaryRoute": null,
+   "eventMode": "cycle",
+   "events": [
+    {
+     "id": "ev-gastro-7",
+     "type": "choice_ab",
+     "title": "Hospoda Gastro 🍽️",
+     "message": "V Gastru voní guláš a hospodský tě vítá jako štamgasta: „Dáš si poctivé menu, nebo zkusíš moji výzvu? Kdo ji dá, tomu naliju na účet podniku!“ Vyber si, jak moc si věříš.",
+     "value": 0,
+     "targetTileId": null,
+     "aiNote": "Volba mezi poctivým menu (2 piva, hod na energii) a výzvou hospodského (3 panáky, tabulkový hod).",
+     "options": [
+      {
+       "label": "🍺 Poctivé menu (2 piva a guláš)",
+       "effect": {
+        "type": "risk_roll",
+        "value": 0,
+        "targetTileId": null,
+        "beers": 2,
+        "message": "Dvě piva a guláš zmizely rychlostí blesku. Hoď kostkou, jestli tě jídlo nakopne, nebo uspí: 4–6 máš energii a posuneš se o 2 pole vpřed, 1–3 tě přepadne poobědová únava a 1 kolo nehraješ.",
+        "successMode": "min",
+        "successMin": 4,
+        "successEffect": {
+         "type": "bonus_forward",
+         "value": 2,
+         "targetTileId": null,
+         "message": "Guláš tě nakopnul jako raketové palivo! S plným břichem a dobrou náladou vyrážíš o 2 pole vpřed."
+        },
+        "failEffect": {
+         "type": "trap_skip",
+         "value": 1,
+         "targetTileId": null,
+         "message": "Poobědová únava vyhrála. Opřel ses o stůl, zavřel oči „jen na chvilku“ a 1 kolo nehraješ."
+        }
+       }
+      },
+      {
+       "label": "🥃 Výzva hospodského (3 panáky)",
+       "effect": {
+        "type": "dice_table",
+        "value": 0,
+        "targetTileId": null,
+        "beers": 3,
+        "message": "Hospodský postaví na stůl tři panáky a celá hospoda ztichne. Hoď kostkou, jak výzvu ustojíš: 6 tě panáky kupodivu srovnají a házíš ještě jednou, 4–5 vyrazíš o 2 pole vpřed, 2–3 se z hospody vyvrávoráš o 2 pole zpět a 1 znamená usnutí u stolu.",
+        "ranges": [
+         {
+          "min": 6,
+          "max": 6,
+          "effect": {
+           "type": "bonus_reroll",
+           "value": 0,
+           "targetTileId": null,
+           "message": "Třetí panák tě kupodivu srovnal! Celá hospoda tleská, hospodský plní slib a ty můžeš házet ještě jednou."
+          }
+         },
+         {
+          "min": 4,
+          "max": 5,
+          "effect": {
+           "type": "bonus_forward",
+           "value": 2,
+           "targetTileId": null,
+           "message": "Výzvu jsi ustál se ctí! S lehkou hlavou a těžkým krokem vyrážíš o 2 pole vpřed."
+          }
+         },
+         {
+          "min": 2,
+          "max": 3,
+          "effect": {
+           "type": "trap_back",
+           "value": 2,
+           "targetTileId": null,
+           "message": "Panáky vyhrály na body. Z hospody ses vyvrávoral špatným směrem a vracíš se o 2 pole zpět."
+          }
+         },
+         {
+          "min": 1,
+          "max": 1,
+          "effect": {
+           "type": "trap_skip",
+           "value": 2,
+           "targetTileId": null,
+           "beers": 1,
+           "message": "Usnul jsi u stolu hned po třetím panáku. Hospodský tě nechal vyspat, ze soucitu ti ještě jedno pivo připsal na účet a 2 kola nehraješ."
+          }
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ]
   },
   {
    "id": 8,
