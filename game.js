@@ -165,13 +165,27 @@ function safeHexColor(value) {
 }
 function log() {}
 
+let currentTurnColor = null;
+function setTurnLabel(text, color) {
+  currentTurnColor = color ? safeHexColor(color) : null;
+  const el = $("turnLabel");
+  el.textContent = "";
+  el.style.color = "";
+  if (currentTurnColor) {
+    const dot = document.createElement("span");
+    dot.className = "turn-dot";
+    dot.style.background = currentTurnColor;
+    dot.setAttribute("aria-hidden", "true");
+    el.appendChild(dot);
+  }
+  el.appendChild(document.createTextNode(text));
+}
 function setStatus(text) { $("statusText").textContent = text; broadcastState(); }
 function refresh() {
   renderPawns(); renderPlayers();
   if (game && !game.winner) {
     const p = game.players[game.turnIndex];
-    $("turnLabel").textContent = `Na tahu: ${p.name}`;
-    $("turnLabel").style.color = p.color;
+    setTurnLabel(`Na tahu: ${p.name}`, p.color);
   }
   broadcastState();
 }
@@ -626,7 +640,7 @@ async function declareWinner(player) {
   game.winner = player;
   refresh();
   $("btnDice").disabled = true;
-  $("turnLabel").textContent = `🏆 Vítěz: ${player.name}`;
+  setTurnLabel(`🏆 Vítěz: ${player.name}`, player.color);
   setStatus("Hra skončila. Klikni na Nová hra pro další partii.");
   log(`🏆 ${player.name} VYHRÁL HRU!`, player.color);
   await showDialog({
@@ -1054,7 +1068,7 @@ function broadcastState() {
     turnIndex: game.turnIndex,
     winner: game.winner ? game.winner.name : null,
     turnLabel: $("turnLabel").textContent,
-    turnColor: $("turnLabel").style.color,
+    turnColor: currentTurnColor,
     status: $("statusText").textContent,
     diceFace: $("diceFace").textContent,
     diceReady: !$("btnDice").disabled || (game && !game.busy && !game.winner && !online.currentDialog),
@@ -1073,8 +1087,7 @@ function applyState(msg) {
   renderPawns();
   renderPlayers();
   if (prevTiles.length && msg.players.some((p, i) => prevTiles[i] !== undefined && prevTiles[i] !== p.tileId)) pawnStepSound();
-  $("turnLabel").textContent = msg.turnLabel;
-  $("turnLabel").style.color = safeHexColor(msg.turnColor);
+  setTurnLabel(msg.turnLabel, msg.turnColor);
   $("statusText").textContent = msg.status;
   $("diceFace").textContent = msg.diceFace;
   const myTurn = msg.turnIndex === online.myIndex && !msg.winner;
@@ -1232,7 +1245,7 @@ function endOnlineGame() {
   game = null;
   renderPawns();
   renderPlayers();
-  $("turnLabel").textContent = "Připravuje se hra…";
+  setTurnLabel("Připravuje se hra…", null);
   setStatus("Online hra byla ukončena.");
   showSetup();
 }
@@ -1348,7 +1361,7 @@ function handleHostMessage(msg) {
     game = null;
     renderPawns();
     renderPlayers();
-    $("turnLabel").textContent = "Připravuje se hra…";
+    setTurnLabel("Připravuje se hra…", null);
     setStatus("Správce ukončil hru.");
     showSetup();
     onlineStatus("Správce ukončil hru.");
