@@ -741,7 +741,9 @@ async function declareWinner(player) {
   await showDialog({
     icon: "🏆", title: "Vítězství!", player: player.name,
     message: (tileById(finishId()) || {}).message || "Gratulujeme, dorazil jsi jako první do cíle v Lokti!",
-    actions: [{ label: "↺ Hrát znovu", value: "again", primary: true }, { label: "Zavřít", value: null }]
+    actions: online.role === "host"
+      ? [{ label: "Zavřít", value: null, primary: true }]
+      : [{ label: "↺ Hrát znovu", value: "again", primary: true }, { label: "Zavřít", value: null }]
   }).then((v) => { if (v === "again") { if (testMode) stopTestMode(); else showSetup(); } });
   return null;
 }
@@ -1183,7 +1185,9 @@ function applyState(msg) {
   renderPlayers();
   if (prevTiles.length && msg.players.some((p, i) => prevTiles[i] !== undefined && prevTiles[i] !== p.tileId)) pawnStepSound();
   setTurnLabel(msg.turnLabel, msg.turnColor);
-  $("statusText").textContent = msg.status;
+  $("statusText").textContent = msg.winner
+    ? "Hra skončila. Počkej, až správce založí další partii."
+    : msg.status;
   $("diceFace").textContent = msg.diceFace;
   const myTurn = msg.turnIndex === online.myIndex && !msg.winner;
   $("btnDice").disabled = !(myTurn && msg.diceReady && !(msg.dialog && msg.dialog.actions && msg.dialog.actions.length));
