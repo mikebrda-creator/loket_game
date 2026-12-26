@@ -1793,6 +1793,7 @@ function initOnlineUi() {
   const m = location.hash.match(/mistnost=([A-Za-z0-9-]+)/);
   if (m) {
     online.inviteCode = m[1].toUpperCase();
+    $("onlineName").value = "Další hráč (naplavenina)";
     $("onlineTitle").textContent = "✉️ Byl jsi pozván do hry";
     $("onlineIntro").textContent = "Správce tě pozval do online hry LOKET. Stačí se připojit a počkat na zahájení.";
     $("onlineSteps").innerHTML = "<li>Napiš své jméno.</li>" +
