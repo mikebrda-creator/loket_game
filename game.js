@@ -4,7 +4,32 @@
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const DICE_FACES = ["⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
-const PLAYER_COLORS = ["#ffffff", "#111111", "#ffd700", "#ff00a8"];
+/* Barvy figurek: záměrně odlišné od barev tras, aby se na desce nepletly. */
+const PAWN_COLORS = [
+  { id: "bila", label: "Bílá", hex: "#ffffff" },
+  { id: "cerna", label: "Černá", hex: "#111111" },
+  { id: "zlata", label: "Zlatá", hex: "#ffd700" },
+  { id: "ruzova", label: "Růžová", hex: "#ff00a8" },
+  { id: "stribrna", label: "Stříbrná", hex: "#c7ced6" },
+  { id: "tyrkysova", label: "Tyrkysová", hex: "#00e5ff" },
+  { id: "fialova", label: "Světle fialová", hex: "#c39bd3" },
+  { id: "hneda", label: "Světle hnědá", hex: "#d2a679" }
+];
+const PLAYER_COLORS = PAWN_COLORS.slice(0, 4).map((c) => c.hex); // výchozí podle pořadí připojení
+function pawnColorHex(value) {
+  const c = PAWN_COLORS.find((x) => x.hex === String(value || "").toLowerCase());
+  return c ? c.hex : null;
+}
+function isDarkColor(hex) {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex || "");
+  if (!m) return false;
+  const n = parseInt(m[1], 16);
+  const lum = 0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255);
+  return lum < 110;
+}
+/* Moje zvolená barva (výchozí bílá); myColorChosen = hráč si ji sám vybral. */
+let myColor = PLAYER_COLORS[0];
+let myColorChosen = false;
 const TRAP_TYPES = new Set(["trap_skip", "trap_back", "trap_start", "wait_repeat", "half_next", "dice_skip"]);
 
 let board = null;
@@ -22,6 +47,8 @@ const online = {
   conns: new Map(),    // host: peerId -> {conn, index, name}
   hostConn: null,      // guest: spojení na hostitele
   lobbyNames: [],
+  lobbyPlayers: [],   // guest: [{name, color}] od správce
+  hostColor: null,    // host: barva správce
   started: false,
   disconnected: new Set(),
   currentDialog: null, // host: {data, resolve, values, ownerIndex}
@@ -37,7 +64,7 @@ function startTestMode() {
   const name = (($("onlineName") && $("onlineName").value) || "").trim() || "Hráč 1";
   testMode = true;
   $("testBadge").classList.remove("hidden");
-  startGameWithNames([name]);
+  startGameWithNames([name], [myColor]);
 }
 function stopTestMode() {
   testMode = false;
@@ -174,7 +201,7 @@ function renderPawns() {
     const el = document.createElement("div");
     el.className = "pawn" + (game.turnIndex === i && !game.winner ? " active" : "");
     el.style.background = p.color;
-    el.style.color = (i === 1 || i === 3) ? "#ffffff" : "#111111";
+    el.style.color = isDarkColor(p.color) ? "#ffffff" : "#111111";
     el.textContent = String(i + 1);
     el.style.left = `calc(${(t.x / 1024) * 100}% + ${offset}px)`;
     el.style.top = `${(t.y / 768) * 100}%`;
@@ -199,14 +226,15 @@ function setTurnLabel(text, color) {
   const el = $("turnLabel");
   el.textContent = "";
   el.style.color = "";
+  el.appendChild(document.createTextNode(text));
   if (currentTurnColor) {
+    // barevný puntík hráče až za jménem, na konci řádku
     const dot = document.createElement("span");
     dot.className = "turn-dot";
     dot.style.background = currentTurnColor;
     dot.setAttribute("aria-hidden", "true");
     el.appendChild(dot);
   }
-  el.appendChild(document.createTextNode(text));
 }
 function setStatus(text) { if (gameAborted) return; $("statusText").textContent = text; broadcastState(); }
 function refresh() {
@@ -337,7 +365,7 @@ function showDialog({ icon = "📜", title = "", player = "", diceFace = "", mes
       actions: list.map((a) => ({ label: a.label, primary: !!a.primary })),
       ownerIndex,
       sealColor: game && game.players[ownerIndex] ? game.players[ownerIndex].color : null,
-      sealDark: ownerIndex === 1 || ownerIndex === 3
+      sealDark: isDarkColor(game && game.players[ownerIndex] ? game.players[ownerIndex].color : null)
     };
     const finish = (value) => {
       online.currentDialog = null;
@@ -372,12 +400,20 @@ async function animateDice(finalValue) {
 function showSetup() {
   $("setupModal").classList.remove("hidden");
 }
-function startGameWithNames(names) {
+function startGameWithNames(names, colors) {
   gameAborted = false;
+  const used = new Set();
+  const assigned = names.map((name, i) => {
+    let hex = colors ? pawnColorHex(colors[i]) : null;
+    if (!hex || used.has(hex)) hex = PLAYER_COLORS[i];
+    if (used.has(hex)) hex = PAWN_COLORS.map((c) => c.hex).find((h) => !used.has(h)) || hex;
+    used.add(hex);
+    return hex;
+  });
   game = {
     players: names.map((name, i) => ({
       name,
-      color: PLAYER_COLORS[i],
+      color: assigned[i],
       tileId: startId(), trail: [startId()],
       skipTurns: 0, shield: false, doubleNext: false, halfNext: false,
       needsStartRoll: true, startTargetId: null, chosenBranch: null, reverseRoute: null,
@@ -419,7 +455,7 @@ function beginTurn() {
       icon: "🧭", title: "Pravidlo startu", player: "", messageText: "", footer: "",
       rows: rules.map((r) => ({ condition: `${r.min}–${r.max}`, color: routeInfo(r.route).color, label: r.label || routeInfo(r.route).label, target: "" })),
       actions: [], ownerIndex: game.turnIndex,
-      sealColor: p.color, sealDark: game.turnIndex === 1 || game.turnIndex === 3
+      sealColor: p.color, sealDark: isDarkColor(p.color)
     };
     broadcastState();
   }
@@ -1138,10 +1174,70 @@ function lobbyNames() {
   const guests = [...online.conns.values()].sort((a, b) => a.index - b.index).map((c) => c.name);
   return [online.myName || "Hráč 1", ...guests];
 }
+function lobbyPlayers() {
+  if (online.role === "host") {
+    const guests = [...online.conns.values()].sort((a, b) => a.index - b.index)
+      .map((c) => ({ name: c.name, color: c.color }));
+    return [{ name: online.myName || "Hráč 1", color: online.hostColor || myColor }, ...guests];
+  }
+  return online.lobbyPlayers;
+}
+function takenColorsExcept(myIdx) {
+  return new Set(lobbyPlayers().filter((p, i) => i !== myIdx).map((p) => p.color));
+}
+function firstFreeColor(taken) {
+  return PAWN_COLORS.map((c) => c.hex).find((h) => !taken.has(h)) || PLAYER_COLORS[0];
+}
+/* Výběr barvy figurky: barevná kolečka, obsazené zakázané, vybraná zvýrazněná. */
+function renderColorPicker() {
+  const box = $("colorPick");
+  if (!box) return;
+  const inLobby = online.role !== null;
+  const taken = inLobby ? takenColorsExcept(online.myIndex) : new Set();
+  const selected = online.role === "host" ? (online.hostColor || myColor) : myColor;
+  box.innerHTML = "";
+  for (const c of PAWN_COLORS) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "color-dot" + (c.hex === selected ? " selected" : "") + (taken.has(c.hex) ? " taken" : "");
+    btn.style.background = c.hex;
+    btn.dataset.color = c.hex;
+    btn.title = taken.has(c.hex) ? `${c.label} (obsazená)` : c.label;
+    btn.setAttribute("aria-label", "Barva figurky: " + c.label + (taken.has(c.hex) ? " (obsazená)" : ""));
+    btn.setAttribute("aria-pressed", c.hex === selected ? "true" : "false");
+    btn.disabled = taken.has(c.hex) || online.started;
+    btn.addEventListener("click", () => chooseColor(c.hex));
+    box.appendChild(btn);
+  }
+  const note = $("colorPickNote");
+  if (note) {
+    const sel = PAWN_COLORS.find((c) => c.hex === selected);
+    note.textContent = sel ? `Tvoje figurka: ${sel.label.toLowerCase()}` : "";
+  }
+}
+function chooseColor(hex) {
+  if (!pawnColorHex(hex) || online.started) return;
+  if (online.role === "guest") {
+    // volbu ověří a rozešle správce; UI se aktualizuje z jeho odpovědi
+    if (online.hostConn && online.hostConn.open) online.hostConn.send({ type: "color", color: hex });
+    return;
+  }
+  if (online.role === "host") {
+    if (takenColorsExcept(0).has(hex)) return; // obsazená hostem
+    online.hostColor = hex;
+    myColor = hex; myColorChosen = true;
+    broadcastLobby();
+    return;
+  }
+  myColor = hex; myColorChosen = true;
+  renderColorPicker();
+}
 function renderLobby() {
-  const names = online.role === "host" ? lobbyNames() : online.lobbyNames;
-  $("onlinePlayers").innerHTML = names.map((n, i) =>
-    `<div>${i + 1}. ${escapeHtml(n)}${i === 0 ? " (správce)" : ""}</div>`).join("");
+  const players = lobbyPlayers();
+  const names = players.map((p) => p.name);
+  $("onlinePlayers").innerHTML = players.map((p, i) =>
+    `<div><span class="lobby-dot" style="background:${safeHexColor(p.color)}"></span>${i + 1}. ${escapeHtml(p.name)}${i === 0 ? " (správce)" : ""}${i === online.myIndex && online.role ? " (ty)" : ""}</div>`).join("");
+  renderColorPicker();
   if (online.role === "host") {
     $("btnStartOnline").disabled = names.length < 2 || online.started;
     onlineStatus(online.started ? "Hra běží." :
@@ -1150,7 +1246,7 @@ function renderLobby() {
   }
 }
 function broadcastLobby() {
-  sendToGuests({ type: "lobby", players: lobbyNames(), started: online.started });
+  sendToGuests({ type: "lobby", players: lobbyPlayers(), started: online.started });
   renderLobby();
 }
 function peerAvailable() {
@@ -1173,6 +1269,7 @@ function createOnlineGame() {
   online.role = "host";
   online.myIndex = 0;
   online.myName = ($("onlineName").value || "").trim() || "Hráč 1";
+  online.hostColor = myColor;
   online.started = false;
   online.conns.clear();
   online.disconnected.clear();
@@ -1225,13 +1322,30 @@ function handleGuestMessage(conn, msg) {
     if (online.conns.size >= 3) { conn.send({ type: "reject", reason: "Místnost je plná (max. 4 hráči)." }); return; }
     if (online.conns.has(conn.peer)) return;
     const index = online.conns.size + 1;
-    online.conns.set(conn.peer, { conn, index, name: String(msg.name || `Hráč ${index + 1}`).slice(0, 24) });
-    conn.send({ type: "welcome", index, players: lobbyNames() });
+    const taken = new Set(lobbyPlayers().map((p) => p.color));
+    let color = pawnColorHex(msg.color);
+    if (!color || taken.has(color)) {
+      color = PLAYER_COLORS[index];
+      if (taken.has(color)) color = firstFreeColor(taken);
+    }
+    online.conns.set(conn.peer, { conn, index, name: String(msg.name || `Hráč ${index + 1}`).slice(0, 24), color });
+    conn.send({ type: "welcome", index, color, players: lobbyPlayers() });
     broadcastLobby();
     return;
   }
   const entry = online.conns.get(conn.peer);
-  if (!entry || !online.started || !game) return;
+  if (!entry) return;
+  if (msg.type === "color") {
+    if (online.started) return;
+    const wanted = pawnColorHex(msg.color);
+    if (!wanted) return;
+    const taken = takenColorsExcept(entry.index);
+    // kolize: správce přidělí jinou volnou barvu a hráči se volba aktualizuje
+    entry.color = taken.has(wanted) ? firstFreeColor(taken) : wanted;
+    broadcastLobby();
+    return;
+  }
+  if (!online.started || !game) return;
   if (msg.type === "dice") {
     if (game.turnIndex === entry.index && !game.busy && !game.winner && !online.currentDialog) onDice();
   } else if (msg.type === "dialog") {
@@ -1248,7 +1362,7 @@ function handleGuestDisconnect(conn) {
   if (!online.started) {
     // přečíslovat lobby podle pořadí připojení
     [...online.conns.values()].sort((a, b) => a.index - b.index)
-      .forEach((c, i) => { c.index = i + 1; c.conn.send({ type: "welcome", index: c.index, players: lobbyNames() }); });
+      .forEach((c, i) => { c.index = i + 1; c.conn.send({ type: "welcome", index: c.index, color: c.color, players: lobbyPlayers() }); });
     broadcastLobby();
     return;
   }
@@ -1263,12 +1377,12 @@ function handleGuestDisconnect(conn) {
 }
 function startOnlineGame() {
   if (online.role !== "host" || online.started) return;
-  const names = lobbyNames();
-  if (names.length < 2) return;
+  const players = lobbyPlayers();
+  if (players.length < 2) return;
   online.started = true;
   $("btnEndOnline").classList.remove("hidden");
   broadcastLobby();
-  startGameWithNames(names);
+  startGameWithNames(players.map((p) => p.name), players.map((p) => p.color));
   broadcastState();
 }
 function endOnlineGame() {
@@ -1307,6 +1421,9 @@ function resetOnline() {
   $("btnCreateOnline").disabled = false;
   $("btnStartOnline").disabled = true;
   $("btnStartOnline").classList.remove("hidden");
+  online.lobbyPlayers = [];
+  online.hostColor = null;
+  renderColorPicker();
 }
 function joinOnlineGame(code) {
   if (!peerAvailable() || online.peer) return;
@@ -1333,7 +1450,7 @@ function joinOnlineGame(code) {
     const conn = peer.connect("loket-" + code.toLowerCase(), { reliable: true });
     online.hostConn = conn;
     conn.on("open", () => {
-      if (online.peer === peer && online.role === "guest") conn.send({ type: "hello", name: online.myName });
+      if (online.peer === peer && online.role === "guest") conn.send({ type: "hello", name: online.myName, color: myColorChosen ? myColor : null });
     });
     conn.on("data", handleHostMessage);
     conn.on("close", () => {
@@ -1351,11 +1468,25 @@ function joinOnlineGame(code) {
     else failJoin("Online připojení se nepodařilo. Zkus to znovu.");
   });
 }
+function normalizeLobbyPlayers(players) {
+  if (!Array.isArray(players)) return [];
+  return players.slice(0, 4).map((p, i) => {
+    if (typeof p === "string") return { name: p.slice(0, 24), color: PLAYER_COLORS[i] };
+    return {
+      name: String((p && p.name) || `Hráč ${i + 1}`).slice(0, 24),
+      color: pawnColorHex(p && p.color) || PLAYER_COLORS[i]
+    };
+  });
+}
 function handleHostMessage(msg) {
   if (!msg || typeof msg !== "object") return;
   if (msg.type === "welcome") {
     online.myIndex = msg.index;
-    online.lobbyNames = msg.players || [];
+    online.lobbyPlayers = normalizeLobbyPlayers(msg.players);
+    online.lobbyNames = online.lobbyPlayers.map((p) => p.name);
+    const assigned = pawnColorHex(msg.color) ||
+      (online.lobbyPlayers[msg.index] && online.lobbyPlayers[msg.index].color);
+    if (assigned) { myColor = assigned; myColorChosen = true; }
     $("onlineTitle").textContent = "✉️ Byl jsi pozván do hry";
     $("onlineIntro").textContent = "Jsi připojený. Teď už jen počkej, než správce hru zahájí.";
     $("onlineSteps").classList.add("hidden");
@@ -1370,7 +1501,10 @@ function handleHostMessage(msg) {
     renderLobby();
     onlineStatus("Čekáš na zahájení hry správcem…");
   } else if (msg.type === "lobby") {
-    online.lobbyNames = msg.players || [];
+    online.lobbyPlayers = normalizeLobbyPlayers(msg.players);
+    online.lobbyNames = online.lobbyPlayers.map((p) => p.name);
+    const mine = online.lobbyPlayers[online.myIndex];
+    if (mine && pawnColorHex(mine.color)) { myColor = mine.color; myColorChosen = true; }
     renderLobby();
     if (!msg.started) onlineStatus("Čekáš na zahájení hry správcem…");
   } else if (msg.type === "state") {
@@ -1401,6 +1535,7 @@ function handleHostMessage(msg) {
   }
 }
 function initOnlineUi() {
+  renderColorPicker();
   $("btnCreateOnline").addEventListener("click", createOnlineGame);
   $("btnStartOnline").addEventListener("click", startOnlineGame);
   $("btnEndOnline").addEventListener("click", endOnlineGame);

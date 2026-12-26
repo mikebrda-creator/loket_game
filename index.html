@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>LOKET – desková hra</title>
-<link rel="stylesheet" href="styles.css?v=20261226-logo3">
+<link rel="stylesheet" href="styles.css?v=20261226-barvy">
 </head>
 <body>
 <header class="topbar">
@@ -94,6 +94,11 @@
   </ol>
   <label class="field-label" id="onlineNameLabel" for="onlineName">Tvoje jméno</label>
   <input type="text" id="onlineName" value="Hráč 1" maxlength="24">
+  <div id="colorPickBlock">
+    <span class="field-label" id="colorPickLabel">Barva figurky</span>
+    <div id="colorPick" class="color-pick" role="group" aria-labelledby="colorPickLabel"></div>
+    <p id="colorPickNote" class="color-pick-note"></p>
+  </div>
   <button id="btnCreateOnline" class="btn btn-primary btn-full" type="button">🌐 Vytvořit online hru</button>
   <button id="btnJoinOnline" class="btn btn-primary btn-full hidden" type="button">🌐 Připojit se ke hře</button>
   <div id="onlineLobby" class="hidden">
@@ -3480,6 +3485,6 @@
   "annotations": []
 };</script>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-<script src="game.js?v=20261226-testmode"></script>
+<script src="game.js?v=20261226-barvy"></script>
 </body>
 </html>
