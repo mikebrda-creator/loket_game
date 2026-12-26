@@ -41,9 +41,6 @@ body{
 .pawn::first-letter{transform:rotate(45deg)}
 .pawn.active{animation:bob .7s ease-in-out infinite alternate;z-index:6}
 @keyframes bob{from{transform:translate(-50%,-100%) rotate(-45deg)}to{transform:translate(-50%,-125%) rotate(-45deg)}}
-.legend{display:flex;flex-wrap:wrap;gap:6px 14px;padding:12px 4px 2px;font-size:14px}
-.legend span{display:inline-flex;align-items:center;gap:6px}
-.legend i{width:14px;height:14px;border-radius:50%;border:1px solid var(--brown);display:inline-block}
 .side{display:flex;flex-direction:column;gap:16px}
 .panel{
   background:linear-gradient(155deg,var(--parchment),var(--parchment2));

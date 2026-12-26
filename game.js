@@ -122,10 +122,6 @@ function renderBoard() {
 
 function renderLegend() {
   const order = ["green", "red", "orange", "blue", "yellow", "teal", "pink", "purple", "brown", "gray", "black"];
-  $("legend").innerHTML = order
-    .filter((k) => board.routes[k])
-    .map((k) => `<span><i style="background:${board.routes[k].color}"></i>${board.routes[k].label}</span>`)
-    .join("") + `<span>★ pravidlo</span><span>○ křižovatka</span>`;
 }
 
 function renderPawns() {
