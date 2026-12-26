@@ -423,7 +423,7 @@ select,input[type=text]{
   box-shadow:0 1px 0 rgba(0,0,0,.35);
 }
 .alko-meter-title{font-size:14.5px;font-weight:bold;letter-spacing:.04em;color:#f3d27a;white-space:nowrap}
-.alko-meter-scale{font-size:10.5px;font-style:italic;color:#e8d5a8;white-space:nowrap}
+.alko-meter-scale{font-size:10.5px;font-style:normal;color:#e8d5a8;white-space:nowrap}
 .alko-meter-rows{display:flex;flex-direction:column;gap:5px}
 .alko-meter-row{
   display:grid;grid-template-columns:11px minmax(0,1fr) auto;
