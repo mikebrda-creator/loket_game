@@ -38,7 +38,8 @@ body{
   display:grid;place-items:center;font-weight:bold;font-size:14px;
   transition:left .45s ease,top .45s ease;z-index:5;pointer-events:none;
 }
-.pawn::first-letter{transform:rotate(45deg)}
+/* číslo uvnitř špendlíku natočené zpět o 45°, aby bylo vždy vodorovně čitelné */
+.pawn-num{display:block;transform:rotate(45deg);line-height:1}
 .pawn.active{animation:bob .7s ease-in-out infinite alternate;z-index:6}
 @keyframes bob{from{transform:translate(-50%,-100%) rotate(-45deg)}to{transform:translate(-50%,-125%) rotate(-45deg)}}
 .side{display:flex;flex-direction:column;gap:16px}

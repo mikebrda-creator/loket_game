@@ -55,6 +55,15 @@ const online = {
   panelDialog: null    // host: informační panel bez tlačítek (pravidlo startu)
 };
 function isOnline() { return online.role !== null; }
+/* Pozvaný hráč (host) tlačítko Nová hra nikdy nevidí – ani v lobby, ani ve hře,
+   ani po ukončení správcem, kdy se vrací na úvodní obrazovku s pozvánkou.
+   Správce a testovací režim ho vidí dál. */
+function updateRestartButtonVisibility() {
+  const btn = $("btnRestart");
+  if (!btn) return;
+  const invitedGuest = !testMode && (online.role === "guest" || !!online.inviteCode);
+  btn.classList.toggle("hidden", invitedGuest);
+}
 
 /* ---------- skrytý testovací režim (Ctrl+Shift+T / Cmd+Shift+T) ---------- */
 let testMode = false;
@@ -63,11 +72,13 @@ function startTestMode() {
   if (isOnline() || !board) return; // online místnost nikdy nerušit
   const name = (($("onlineName") && $("onlineName").value) || "").trim() || "Hráč 1";
   testMode = true;
+  updateRestartButtonVisibility();
   $("testBadge").classList.remove("hidden");
   startGameWithNames([name], [myColor]);
 }
 function stopTestMode() {
   testMode = false;
+  updateRestartButtonVisibility();
   gameAborted = true;
   $("testBadge").classList.add("hidden");
   if (online.currentDialog) online.currentDialog.finish(null);
@@ -202,7 +213,10 @@ function renderPawns() {
     el.className = "pawn" + (game.turnIndex === i && !game.winner ? " active" : "");
     el.style.background = p.color;
     el.style.color = isDarkColor(p.color) ? "#ffffff" : "#111111";
-    el.textContent = String(i + 1);
+    const num = document.createElement("span");
+    num.className = "pawn-num";
+    num.textContent = String(i + 1);
+    el.appendChild(num);
     el.style.left = `calc(${(t.x / 1024) * 100}% + ${offset}px)`;
     el.style.top = `${(t.y / 768) * 100}%`;
     el.title = p.name;
@@ -1267,6 +1281,7 @@ function createOnlineGame() {
   const createButton = $("btnCreateOnline");
   createButton.disabled = true;
   online.role = "host";
+  updateRestartButtonVisibility();
   online.myIndex = 0;
   online.myName = ($("onlineName").value || "").trim() || "Hráč 1";
   online.hostColor = myColor;
@@ -1423,6 +1438,7 @@ function resetOnline() {
   $("btnStartOnline").classList.remove("hidden");
   online.lobbyPlayers = [];
   online.hostColor = null;
+  updateRestartButtonVisibility();
   renderColorPicker();
 }
 function joinOnlineGame(code) {
@@ -1430,6 +1446,7 @@ function joinOnlineGame(code) {
   const joinButton = $("btnJoinOnline");
   joinButton.disabled = true;
   online.role = "guest";
+  updateRestartButtonVisibility();
   online.code = code;
   online.myName = ($("onlineName").value || "").trim() || "Hráč";
   onlineStatus("Připojuju se ke hře…");
@@ -1556,11 +1573,13 @@ function initOnlineUi() {
     $("btnJoinOnline").classList.remove("hidden");
     $("btnJoinOnline").addEventListener("click", () => joinOnlineGame(online.inviteCode));
   }
+  updateRestartButtonVisibility();
 }
 
 /* ---------- start ---------- */
 
 $("btnRestart").addEventListener("click", () => {
+  if (!testMode && (online.role === "guest" || online.inviteCode)) return;
   if (testMode) { stopTestMode(); return; }
   if (online.role === "guest") { setStatus("Hru může ukončit nebo restartovat jen správce."); return; }
   if (online.role === "host" && online.started) { setStatus("Online hru ukončíš tlačítkem Ukončit hru."); return; }
