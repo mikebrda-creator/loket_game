@@ -9,8 +9,25 @@
 <body>
 <header class="topbar">
   <div class="title-wrap">
-    <h1>🏰 LOKET</h1>
-    <p>Desková hra z města nad Ohří</p>
+    <h1 class="logo" aria-label="LOKET – desková hra z města nad Ohří">
+      <span class="logo-medallion" aria-hidden="true">
+        <svg viewBox="0 0 64 64" role="img" aria-hidden="true">
+          <path d="M32 4v9" stroke="#d4af37" stroke-width="2.4" stroke-linecap="round"/>
+          <path d="M32 4l9 3-9 3z" fill="#b03a2a"/>
+          <path d="M25 18l7-8 7 8z" fill="#a93226" stroke="#3b2a18" stroke-width="1.6" stroke-linejoin="round"/>
+          <path d="M10 27l6-7 6 7zM42 27l6-7 6 7z" fill="#a93226" stroke="#3b2a18" stroke-width="1.6" stroke-linejoin="round"/>
+          <path d="M12 27h8v25h-8zM44 27h8v25h-8zM26 18h12v34H26z" fill="#f3e5c3" stroke="#3b2a18" stroke-width="1.8"/>
+          <path d="M20 38h6v14h-6zM38 38h6v14h-6z" fill="#e8d5a8" stroke="#3b2a18" stroke-width="1.6"/>
+          <path d="M29 52v-8a3 3 0 0 1 6 0v8z" fill="#4a2c14"/>
+          <path d="M15 34h2v5h-2zM47 34h2v5h-2zM31 25h2v6h-2z" fill="#4a2c14"/>
+          <path d="M8 54h48" stroke="#d4af37" stroke-width="2.4" stroke-linecap="round"/>
+        </svg>
+      </span>
+      <span class="logo-text" aria-hidden="true">
+        <span class="logo-name">LOKET</span>
+        <span class="logo-sub"><i></i><b>◆</b> Desková hra z města nad Ohří <b>◆</b><i></i></span>
+      </span>
+    </h1>
   </div>
   <div class="topbar-center">
     <div id="turnLabel" class="turn-label topbar-turn">Připravuje se hra…</div>
@@ -61,8 +78,12 @@
 <div id="setupModal" class="modal hidden">
   <div class="scroll-card setup-card">
     <div class="seal">🏰</div>
-    <h2>LOKET</h2>
-    <p class="setup-sub">Soukromá online desková hra pro 2–4 hráče.</p>
+    <h2 class="logo logo-card" aria-label="LOKET – soukromá online desková hra pro 2–4 hráče">
+      <span class="logo-text" aria-hidden="true">
+        <span class="logo-name">LOKET</span>
+        <span class="logo-sub"><i></i><b>◆</b> Soukromá online desková hra pro 2–4 hráče <b>◆</b><i></i></span>
+      </span>
+    </h2>
   <h3 class="online-title" id="onlineTitle">🌐 Vytvoř online hru</h3>
   <p class="setup-sub" id="onlineIntro">Jako správce založíš hru a pošleš kamarádům odkaz.</p>
   <ol class="online-steps" id="onlineSteps">
