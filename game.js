@@ -278,14 +278,27 @@ function setTurnLabel(text, color) {
   }
 }
 function setStatus(text) { if (gameAborted) return; $("statusText").textContent = text; broadcastState(); }
+/* Počítadlo vypitých piv – jen pro zábavu, bez vlivu na hru.
+   Přičítá se na pitných políčkách podle pole beers / beersFromRoll v datech. */
+function beerLabel(p) { return `🍺 ×${Number(p && p.beers) || 0}`; }
+function updateTurnLabel() {
+  if (!game || game.winner) return;
+  const p = game.players[game.turnIndex];
+  if (!p) return;
+  if (game.lastCall) setTurnLabel(`🍺 Poslední objednávka: ${p.name} • ${beerLabel(p)}`, p.color);
+  else setTurnLabel(`Na tahu: ${p.name} • ${beerLabel(p)}`, p.color);
+}
+function addBeers(player, amount) {
+  const n = Number(amount) || 0;
+  if (!player || n <= 0) return;
+  player.beers = (Number(player.beers) || 0) + n;
+  if (game && game.players[game.turnIndex] === player) updateTurnLabel();
+  broadcastState();
+}
 function refresh() {
   if (gameAborted) return;
   renderPawns(); renderPlayers();
-  if (game && !game.winner) {
-    const p = game.players[game.turnIndex];
-    if (game.lastCall) setTurnLabel(`🍺 Poslední objednávka: ${p.name}`, p.color);
-    else setTurnLabel(`Na tahu: ${p.name}`, p.color);
-  }
+  updateTurnLabel();
   broadcastState();
 }
 
@@ -486,7 +499,7 @@ function startGameWithNames(names, colors) {
       name,
       color: assigned[i],
       tileId: startId(), trail: [startId()],
-      skipTurns: 0, shield: false, doubleNext: false, halfNext: false,
+      skipTurns: 0, shield: false, doubleNext: false, halfNext: false, beers: 0,
       needsStartRoll: true, startTargetId: null, chosenBranch: null, reverseRoute: null,
       repeatTileId: null
     })),
@@ -851,23 +864,33 @@ async function declareWinner(player) {
   game.turnIndex = winnerIndex;
   refresh();
   $("btnDice").disabled = true;
-  setTurnLabel(`🏆 Vítěz: ${player.name}`, player.color);
+  setTurnLabel(`🏆 Vítěz: ${player.name} • ${beerLabel(player)}`, player.color);
   setStatus("Hra skončila. Klikni na Nová hra pro další partii.");
   log(`🏆 ${player.name} VYHRÁL HRU!`, player.color);
+  const maxBeers = Math.max(...game.players.map((p) => Number(p.beers) || 0));
+  const drinkers = game.players.filter((p) => (Number(p.beers) || 0) === maxBeers);
+  const drinkerText = maxBeers > 0
+    ? `🍺 ${drinkers.length > 1 ? "Největší pijani partie" : "Největší pijan partie"}: ${drinkers.map((p) => p.name).join(" a ")} (${beerLabel(drinkers[0])}).`
+    : "🍺 Největší pijan partie: nikdo, po cestě se nic nevypilo.";
   const summaryRows = [
-    { condition: "🏆", color: player.color, label: player.name, target: "vítěz – první v hospodě" },
+    { condition: "🏆", color: player.color, label: player.name, target: `vítěz – první v hospodě • ${beerLabel(player)}` },
     ...results.map((r) => ({
       condition: `🎲 ${r.roll}`,
       color: r.player.color,
       label: r.player.name,
-      target: r.kicked ? "🦵 vykopnut na START" : "🍺 přežil poslední objednávku"
-    }))
+      target: `${r.kicked ? "🦵 vykopnut na START" : "🍺 přežil poslední objednávku"} • ${beerLabel(r.player)}`
+    })),
+    { condition: "🍺", color: drinkers[0].color,
+      label: maxBeers > 0 ? drinkers.map((p) => p.name).join(" a ") : "Nikdo",
+      target: maxBeers > 0
+        ? `${drinkers.length > 1 ? "největší pijani partie" : "největší pijan partie"} • ${beerLabel(drinkers[0])}`
+        : "největší pijan partie – nic se nevypilo" }
   ];
   await showDialog({
     icon: "🏆", title: "Vítězství!", player: player.name,
     message: ((tileById(finishId()) || {}).message || "Gratulujeme, dorazil jsi jako první do cíle v Lokti!") +
-      (results.length ? " Poslední objednávka je vyřízená:" : ""),
-    rows: results.length ? summaryRows : null,
+      (results.length ? " Poslední objednávka je vyřízená:" : "") + `\n${drinkerText}`,
+    rows: summaryRows,
     hostOnly: online.role === "host",
     actions: [{ label: "↺ Hrát znovu", value: "again", primary: true }, { label: "Zavřít", value: null }]
   }).then((v) => {
@@ -1029,6 +1052,8 @@ async function executeEffect(player, tile, ev, title, seq = "") {
     return null;
   }
 
+  if (Number(ev.beers) > 0) addBeers(player, Number(ev.beers));
+
   switch (ev.type) {
     case "none":
       if (ev.message) await showDialog({ icon: "📜", title, player: who, message: ev.message });
@@ -1062,10 +1087,11 @@ async function executeEffect(player, tile, ev, title, seq = "") {
       const roll = rollValue();
       await animateDice(roll);
       player.skipTurns += roll;
+      if (ev.beersFromRoll) addBeers(player, roll);
       log(`🎲 ${player.name} hodil ${roll} – zdrží se ${roll} kolo(a).`, "#c0392b");
       await showDialog({
         icon: "🍺", title: `Padlo ${roll}!`, player: who,
-        message: `Padlo ti ${roll}. Tolik kol se tu zdržíš – ${roll} kolo(a) nehraješ.`
+        message: `Padlo ti ${roll}. Tolik kol se tu zdržíš – ${roll} kolo(a) nehraješ.${ev.beersFromRoll ? ` A tolik piv tu taky vypiješ: 🍺 +${roll}.` : ""}`
       });
       refresh();
       return null;
@@ -1380,7 +1406,7 @@ function broadcastState() {
   if (online.role !== "host" || !online.started || !game) return;
   sendToGuests({
     type: "state",
-    players: game.players.map((p) => ({ name: p.name, color: p.color, tileId: p.tileId })),
+    players: game.players.map((p) => ({ name: p.name, color: p.color, tileId: p.tileId, beers: Number(p.beers) || 0 })),
     turnIndex: game.turnIndex,
     winner: game.winner ? game.winner.name : null,
     turnLabel: $("turnLabel").textContent,
@@ -1394,7 +1420,8 @@ function broadcastState() {
 function applyState(msg) {
   const prevTiles = game ? game.players.map((p) => p.tileId) : [];
   game = {
-    players: msg.players.map((p) => ({ ...p, color: safeHexColor(p.color) })),
+    players: msg.players.map((p) => ({ ...p, color: safeHexColor(p.color),
+      beers: Number.isInteger(p.beers) ? Math.min(999, Math.max(0, p.beers)) : 0 })),
     turnIndex: msg.turnIndex,
     winner: msg.winner ? { name: msg.winner } : null,
     busy: true, tileEventCursor: {}
@@ -1838,7 +1865,8 @@ function handleHostMessage(msg) {
   } else if (msg.type === "state") {
     if (!Array.isArray(msg.players) || msg.players.length < 2 || msg.players.length > 4 ||
         !Number.isInteger(msg.turnIndex) || msg.turnIndex < 0 || msg.turnIndex >= msg.players.length ||
-        msg.players.some((p) => !p || typeof p.name !== "string" || p.name.length > 80 || !tileById(p.tileId)) ||
+        msg.players.some((p) => !p || typeof p.name !== "string" || p.name.length > 80 || !tileById(p.tileId) ||
+          (p.beers !== undefined && (!Number.isInteger(p.beers) || p.beers < 0 || p.beers > 999))) ||
         typeof msg.turnLabel !== "string" || typeof msg.status !== "string" || typeof msg.diceFace !== "string" ||
         (msg.winner !== null && typeof msg.winner !== "string") ||
         (msg.dialog && (!Number.isInteger(msg.dialog.ownerIndex) || msg.dialog.ownerIndex < 0 || msg.dialog.ownerIndex >= msg.players.length ||

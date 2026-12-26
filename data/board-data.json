@@ -302,7 +302,7 @@
    "value": 0,
    "targetTileId": null,
    "message": "Potkal jsi starou Bihariovou. Je neškodná, nic se neděje.",
-   "aiNote": "Sekvence setkání dokola: Bihariová a Bíghar bez efektu, pak Mladé Demi posun o 3 vpřed.",
+   "aiNote": "Sekvence setkání dokola: Bihariová a Bíghar bez efektu, Mladé Demi posun o 3 vpřed, pak Pepa Lechner – blbá nálada útěk na Střeleckou (#41), dobrá nálada jen pozdrav.",
    "eventMode": "cycle",
    "events": [
     {
@@ -331,23 +331,7 @@
      "value": 3,
      "targetTileId": null,
      "aiNote": "Mladé Demi machroval, zahnal jsi ho, posun o 3 pole dopředu."
-    }
-   ]
-  },
-  {
-   "id": 7,
-   "label": "7",
-   "name": "Lechner",
-   "x": 233.10865141640772,
-   "y": 197.88377509124604,
-   "route": "green",
-   "type": "normal",
-   "icon": "stop",
-   "value": 0,
-   "targetTileId": 41,
-   "message": "Potkal jsi Pepu Lechnera, má blbou náladu a chce tě zbít. Radši utečeš na Střeleckou – posouváš se na pole č. 41.",
-   "aiNote": "Dvě pravidla v pořadí: 1. Pepa má blbou náladu – útěk na Střeleckou (#42). 2. Pepa má dobrou náladu – jen pozdrav, bez efektu. Pak znovu od pravidla 1.",
-   "events": [
+    },
     {
      "id": "ev-lechner-7-1",
      "type": "teleport",
@@ -366,13 +350,27 @@
      "targetTileId": null,
      "aiNote": "Dobrá nálada: jen hláška, bez efektu."
     }
-   ],
-   "eventMode": "cycle"
+   ]
+  },
+  {
+   "id": 7,
+   "label": "7",
+   "name": "",
+   "x": 233.10865141640772,
+   "y": 197.88377509124604,
+   "route": "green",
+   "type": "normal",
+   "icon": "",
+   "value": 0,
+   "targetTileId": null,
+   "message": "",
+   "aiNote": "",
+   "secondaryRoute": null
   },
   {
    "id": 8,
    "label": "8",
-   "name": "Severní břeh",
+   "name": "Most",
    "x": 252.79523968192424,
    "y": 158.6795695525197,
    "route": "green",
@@ -386,7 +384,7 @@
     {
      "id": "ev-splav-9",
      "type": "choice_ab",
-     "title": "Most nad řekou",
+     "title": "Most 🌉",
      "message": "Buď můžeš jít dál po svých, nebo skočit do řeky a nechat se unášet proudem. Ale pozor na splav!",
      "value": 0,
      "targetTileId": null,
@@ -534,7 +532,8 @@
      "message": "Potkal jsi Frenka u rákosky s lahvoněm, dal ses s ním do řeči a dáš si taky pivko. 1 kolo nehraješ.",
      "value": 1,
      "targetTileId": null,
-     "aiNote": "Frenk u rákosky s lahvoněm: pivko a řeči, 1 kolo nehraješ."
+     "aiNote": "Frenk u rákosky s lahvoněm: pivko a řeči, 1 kolo nehraješ.",
+     "beers": 1
     }
    ]
   },
@@ -555,7 +554,7 @@
   {
    "id": 16,
    "label": "16",
-   "name": "",
+   "name": "Hospoda Diana",
    "x": 473.2171334060211,
    "y": 245.4768589250473,
    "route": "red",
@@ -564,8 +563,42 @@
    "icon": "",
    "value": 0,
    "targetTileId": null,
-   "message": "",
-   "aiNote": ""
+   "message": "Hospoda Diana láká na jedno rychlé před přejezdem. Dáš si pivo na stojáka, nebo panáka na kuráž?",
+   "aiNote": "Hospoda Diana: rychlé pivo = 1 kolo stání a +1 do počítadla piv; panák na kuráž = hod ještě jednou a +2 do počítadla.",
+   "eventMode": "cycle",
+   "events": [
+    {
+     "id": "ev-diana-16",
+     "type": "choice_ab",
+     "title": "Hospoda Diana 🍺",
+     "message": "Hospoda Diana láká na jedno rychlé před přejezdem. Dáš si pivo na stojáka, nebo panáka na kuráž?",
+     "value": 0,
+     "targetTileId": null,
+     "aiNote": "Volba: rychlé pivo (1 kolo stání, +1 pivo), nebo panák na kuráž (hod ještě jednou, +2 piva).",
+     "options": [
+      {
+       "label": "🍺 Jedno rychlé pivo",
+       "effect": {
+        "type": "trap_skip",
+        "value": 1,
+        "targetTileId": null,
+        "beers": 1,
+        "message": "Dal sis jedno rychlé pivo. Zdržel jsi se 1 kolo, ale stálo to za to."
+       }
+      },
+      {
+       "label": "🥃 Panák na kuráž",
+       "effect": {
+        "type": "bonus_reroll",
+        "value": 0,
+        "targetTileId": null,
+        "beers": 2,
+        "message": "Panák na kuráž tě nakopnul! Můžeš házet ještě jednou."
+       }
+      }
+     ]
+    }
+   ]
   },
   {
    "id": 17,
@@ -699,7 +732,8 @@
      "message": "Zastavil ses v hospodě FORMANKA a dal sis jedno pivo. 1 kolo(a) nehraješ.",
      "value": 1,
      "targetTileId": null,
-     "aiNote": "Hospoda FORMANKA: jedno pivo, hráč 1 kolo(a) nehraje."
+     "aiNote": "Hospoda FORMANKA: jedno pivo, hráč 1 kolo(a) nehraje.",
+     "beers": 1
     },
     {
      "id": "ev-formanka-20-2",
@@ -708,7 +742,8 @@
      "message": "Zastavil ses v hospodě FORMANKA a dal sis dvě piva. 2 kolo(a) nehraješ.",
      "value": 2,
      "targetTileId": null,
-     "aiNote": "Hospoda FORMANKA: dvě piva, hráč 2 kolo(a) nehraje."
+     "aiNote": "Hospoda FORMANKA: dvě piva, hráč 2 kolo(a) nehraje.",
+     "beers": 2
     },
     {
      "id": "ev-formanka-20-3",
@@ -717,7 +752,8 @@
      "message": "Zastavil ses v hospodě FORMANKA a dal sis tři piva. 3 kolo(a) nehraješ.",
      "value": 3,
      "targetTileId": null,
-     "aiNote": "Hospoda FORMANKA: tři piva, hráč 3 kolo(a) nehraje."
+     "aiNote": "Hospoda FORMANKA: tři piva, hráč 3 kolo(a) nehraje.",
+     "beers": 3
     }
    ],
    "eventMode": "cycle"
@@ -949,7 +985,8 @@
          "value": 0,
          "targetTileId": null,
          "message": "Panáková smrt! Uchlastal ses u Karla a musíš znovu na START."
-        }
+        },
+        "beers": 2
        }
       },
       {
@@ -958,7 +995,8 @@
         "type": "trap_skip",
         "value": 1,
         "targetTileId": null,
-        "message": "Dal sis jedno pivo na stojáka. Zdržel jsi se 1 kolo."
+        "message": "Dal sis jedno pivo na stojáka. Zdržel jsi se 1 kolo.",
+        "beers": 1
        }
       }
      ]
@@ -2482,7 +2520,8 @@
          "value": 2,
          "targetTileId": null,
          "message": "Party tě pohltila! Domů ses dostal až nad ránem, 2 kola nehraješ."
-        }
+        },
+        "beers": 2
        }
       },
       {
@@ -2737,7 +2776,8 @@
      "message": "Stanice HZS – bezpečná oáza. Hoď kostkou: jaké číslo ti padne, tolik kol se tu zdržíš a chlastáš pivo.",
      "value": 0,
      "targetTileId": null,
-     "aiNote": "Stanice HZS, bezpečná oáza: hráč hodí kostkou a tolik kol, kolik mu padne, se zdrží a chlastá pivo."
+     "aiNote": "Stanice HZS, bezpečná oáza: hráč hodí kostkou a tolik kol, kolik mu padne, se zdrží a chlastá pivo.",
+     "beersFromRoll": true
     }
    ]
   },
@@ -2810,7 +2850,8 @@
       "type": "back",
       "value": 5,
       "message": "{target}: velmocenský syndrom z altánu u rybníčků tě posílá o 5 polí zpět. Rozkaz zněl jasně!"
-     }
+     },
+     "beers": 2
     }
    ],
    "eventMode": "cycle"
@@ -2853,7 +2894,8 @@
      "message": "Slyšíš koncert, dobrá hudba! Dal sis pivsona a párek, ale zdržel jsi se 1 kolo.",
      "value": 1,
      "targetTileId": null,
-     "aiNote": "Koncert v přírodním divadle: pivson a párek, 1 kolo nehraješ."
+     "aiNote": "Koncert v přírodním divadle: pivson a párek, 1 kolo nehraješ.",
+     "beers": 1
     }
    ]
   }
