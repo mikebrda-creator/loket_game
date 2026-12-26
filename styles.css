@@ -57,8 +57,14 @@ body{
   background:linear-gradient(145deg,#fff8e7,#e8d5a8);border:3px solid var(--brown);
   border-radius:14px;box-shadow:inset 0 0 0 2px var(--gold2),0 5px 12px rgba(0,0,0,.35);
 }
-.dice.rolling{animation:shake .12s linear infinite}
+.dice.rolling{animation:shake .18s linear infinite}
 @keyframes shake{25%{transform:rotate(7deg)}75%{transform:rotate(-7deg)}}
+.dice.landed{animation:dice-land .5s ease-out}
+@keyframes dice-land{
+  0%{transform:scale(1.22);box-shadow:inset 0 0 0 2px var(--gold2),0 0 0 4px rgba(212,175,55,.85),0 0 26px rgba(212,175,55,.95)}
+  55%{transform:scale(.96)}
+  100%{transform:scale(1);box-shadow:inset 0 0 0 2px var(--gold2),0 5px 12px rgba(0,0,0,.35)}
+}
 .btn{
   font-family:inherit;font-weight:bold;cursor:pointer;color:var(--parchment);
   background:linear-gradient(180deg,#8a6238,var(--brown));border:2px solid #4a3420;

@@ -50,6 +50,8 @@ const online = {
   lobbyPlayers: [],   // guest: [{name, color}] od správce
   hostColor: null,    // host: barva správce
   started: false,
+  inRematchLobby: false, // po dohrání: stejná místnost čeká na další partii
+  dismissedWinnerDialog: null, // guest: lokálně zavřený dialog vítězství
   disconnected: new Set(),
   currentDialog: null, // host: {data, resolve, values, ownerIndex}
   panelDialog: null    // host: informační panel bez tlačítek (pravidlo startu)
@@ -302,10 +304,19 @@ function knock(freq = 180, gainVal = 0.25, dur = 0.09) {
   src.connect(f).connect(ng).connect(ctx.destination); src.start(t);
 }
 function pawnStepSound() { if (gameAborted) return; knock(150 + Math.random() * 40, 0.3, 0.1); }
-function diceSound() {
+/* Intervaly protáčení kostky: na začátku rychlé, ke konci se zpomalují
+   (easing), celkem asi 1,15 s, než finální číslo dosedne. */
+const DICE_ROLL_DELAYS = [45, 45, 50, 55, 60, 70, 80, 95, 115, 140, 175, 220];
+function diceSound(delays = DICE_ROLL_DELAYS) {
   if (gameAborted) return;
-  for (let i = 0; i < 7; i++) setTimeout(() => knock(500 + Math.random() * 500, 0.16, 0.05), i * 62);
-  setTimeout(() => knock(220, 0.28, 0.1), 445);
+  let at = 0;
+  delays.forEach((delay, i) => {
+    at += delay;
+    const p = i / Math.max(1, delays.length - 1);
+    // chrastění řídne a tiší se spolu se zpomalováním kostky
+    setTimeout(() => knock(650 - p * 250 + Math.random() * 350, 0.16 - p * 0.06, 0.05), at);
+  });
+  setTimeout(() => knock(220, 0.3, 0.12), at + 10); // dosednutí finálního čísla
 }
 
 /* ---------- dialogová okna (listiny) ---------- */
@@ -379,19 +390,20 @@ function renderDialogContent(d, clickable, onAction) {
   });
   $("eventModal").classList.remove("hidden");
 }
-function showDialog({ icon = "📜", title = "", player = "", diceFace = "", message = "", rows = null, footer = "", actions = null }) {
+function showDialog({ icon = "📜", title = "", player = "", diceFace = "", message = "", rows = null, footer = "", actions = null, hostOnly = false }) {
   if (gameAborted) return Promise.resolve(null);
   return new Promise((resolve) => {
     const list = actions && actions.length ? actions : [{ label: "Pokračovat", value: null, primary: true }];
-    const ownerIndex = game ? game.turnIndex : 0;
+    // Dialog vítězství ovládá vždy správce (odveta), i když vyhrál host.
+    const ownerIndex = hostOnly ? 0 : (game ? game.turnIndex : 0);
     const data = {
       icon, title: replaceRefs(title), player, diceFace,
       messageText: message,
       rows: rows || null, footer: replaceRefs(footer),
       actions: list.map((a) => ({ label: a.label, primary: !!a.primary })),
-      ownerIndex,
-      sealColor: game && game.players[ownerIndex] ? game.players[ownerIndex].color : null,
-      sealDark: isDarkColor(game && game.players[ownerIndex] ? game.players[ownerIndex].color : null)
+      ownerIndex, hostOnly: !!hostOnly,
+      sealColor: game && game.players[game.turnIndex] ? game.players[game.turnIndex].color : null,
+      sealDark: isDarkColor(game && game.players[game.turnIndex] ? game.players[game.turnIndex].color : null)
     };
     const finish = (value) => {
       online.currentDialog = null;
@@ -410,14 +422,26 @@ function showDialog({ icon = "📜", title = "", player = "", diceFace = "", mes
 async function animateDice(finalValue) {
   if (gameAborted) return;
   if (online.role === "host") sendToGuests({ type: "diceAnim", value: finalValue });
-  diceSound();
+  diceSound(DICE_ROLL_DELAYS);
   const face = $("diceFace");
+  face.classList.remove("landed");
   face.classList.add("rolling");
-  const iv = setInterval(() => { face.textContent = DICE_FACES[rollValue() - 1]; }, 65);
-  await sleep(420);
-  clearInterval(iv);
+  let prev = DICE_FACES.indexOf(face.textContent) + 1;
+  for (let i = 0; i < DICE_ROLL_DELAYS.length; i++) {
+    await sleep(DICE_ROLL_DELAYS[i]);
+    if (gameAborted) { face.classList.remove("rolling"); return; }
+    // náhodná tvář, nikdy dvakrát stejná po sobě; předposlední není finální
+    let value = rollValue();
+    while (value === prev || (i === DICE_ROLL_DELAYS.length - 1 && value === finalValue)) value = rollValue();
+    prev = value;
+    face.textContent = DICE_FACES[value - 1];
+  }
   face.classList.remove("rolling");
   face.textContent = DICE_FACES[finalValue - 1];
+  // malé zvýraznění dosednutí finálního čísla
+  void face.offsetWidth;
+  face.classList.add("landed");
+  setTimeout(() => face.classList.remove("landed"), 520);
   broadcastState();
 }
 
@@ -741,10 +765,14 @@ async function declareWinner(player) {
   await showDialog({
     icon: "🏆", title: "Vítězství!", player: player.name,
     message: (tileById(finishId()) || {}).message || "Gratulujeme, dorazil jsi jako první do cíle v Lokti!",
-    actions: online.role === "host"
-      ? [{ label: "Zavřít", value: null, primary: true }]
-      : [{ label: "↺ Hrát znovu", value: "again", primary: true }, { label: "Zavřít", value: null }]
-  }).then((v) => { if (v === "again") { if (testMode) stopTestMode(); else showSetup(); } });
+    hostOnly: online.role === "host",
+    actions: [{ label: "↺ Hrát znovu", value: "again", primary: true }, { label: "Zavřít", value: null }]
+  }).then((v) => {
+    if (v !== "again") return;
+    if (testMode) stopTestMode();
+    else if (online.role === "host") returnToOnlineLobby();
+    else showSetup();
+  });
   return null;
 }
 
@@ -1191,7 +1219,21 @@ function applyState(msg) {
   $("diceFace").textContent = msg.diceFace;
   const myTurn = msg.turnIndex === online.myIndex && !msg.winner;
   $("btnDice").disabled = !(myTurn && msg.diceReady && !(msg.dialog && msg.dialog.actions && msg.dialog.actions.length));
-  if (msg.dialog) {
+  if (!msg.winner) online.dismissedWinnerDialog = null;
+  if (msg.dialog && msg.dialog.hostOnly) {
+    // Dialog vítězství ovládá správce; host si ho může jen lokálně zavřít.
+    if (online.dismissedWinnerDialog === msg.winner) {
+      $("eventModal").classList.add("hidden");
+    } else {
+      renderDialogContent(
+        { ...msg.dialog, actions: [{ label: "Zavřít", primary: true }] },
+        true,
+        () => {
+          online.dismissedWinnerDialog = msg.winner;
+          $("eventModal").classList.add("hidden");
+        });
+    }
+  } else if (msg.dialog) {
     const clickable = msg.dialog.ownerIndex === online.myIndex;
     renderDialogContent(msg.dialog, clickable, (i) => {
       if (online.hostConn && online.hostConn.open) online.hostConn.send({ type: "dialog", index: i });
@@ -1302,6 +1344,7 @@ function createOnlineGame() {
   online.myName = ($("onlineName").value || "").trim() || "Hráč 1";
   online.hostColor = myColor;
   online.started = false;
+  online.inRematchLobby = false;
   online.conns.clear();
   online.disconnected.clear();
   const attempt = (tries) => {
@@ -1411,10 +1454,68 @@ function startOnlineGame() {
   const players = lobbyPlayers();
   if (players.length < 2) return;
   online.started = true;
+  online.inRematchLobby = false;
   $("btnEndOnline").classList.remove("hidden");
   broadcastLobby();
   startGameWithNames(players.map((p) => p.name), players.map((p) => p.color));
   broadcastState();
+}
+/* Odveta: po dohrání se všichni připojení vrátí do lobby stejné místnosti
+   (stejný odkaz, jména i barvy), bez nové pozvánky. Nová partie vznikne
+   až tlačítkem Zahájit hru a startGameWithNames resetuje celý stav hry:
+   figurky na START, pořadí tahů, štíty, stání, kurzory pravidel i dialogy.
+   Globální události hra nemá. Odpojený hráč už v conns není, takže v lobby
+   zmizí; zbývající se přečíslují. */
+function returnToOnlineLobby() {
+  if (online.role !== "host" || !online.started || !game || !game.winner) return false;
+  // Zavřít dialog vítězství, pokud je ještě otevřený (klik na Nová hra).
+  // Hodnota null nespustí handler „again“, takže se funkce nevolá dvakrát.
+  if (online.currentDialog) online.currentDialog.finish(null);
+  online.currentDialog = null;
+  online.panelDialog = null;
+  online.started = false;
+  online.inRematchLobby = true;
+  online.disconnected.clear();
+  [...online.conns.values()].sort((a, b) => a.index - b.index)
+    .forEach((c, i) => { c.index = i + 1; });
+  // Starý objekt game záměrně necháváme doběhnout (async tah po vítězství
+  // na něj ještě sahá); figurky schováme a nová partie ho nahradí čerstvým.
+  $("eventModal").classList.add("hidden");
+  $("pawns").innerHTML = "";
+  renderPlayers();
+  $("btnDice").disabled = true;
+  setTurnLabel("Připravuje se hra…", null);
+  $("statusText").textContent = "Čeká se na zahájení další partie.";
+  $("onlineTitle").textContent = "🌐 Lobby další partie";
+  $("onlineIntro").textContent = "Stejní hráči zůstávají připojení. Až budete připraveni, zahaj další partii tlačítkem níže.";
+  $("onlineLobby").classList.remove("hidden");
+  $("onlineWaiting").classList.add("hidden");
+  $("btnEndOnline").classList.remove("hidden");
+  showSetup();
+  // Hostům poslat welcome s (případně přečíslovaným) indexem a lobby,
+  // pak ještě broadcastLobby se started=false.
+  for (const entry of online.conns.values()) {
+    try {
+      if (entry.conn.open) entry.conn.send({ type: "welcome", index: entry.index, color: entry.color, players: lobbyPlayers() });
+    } catch (e) { /* odpojený host */ }
+  }
+  broadcastLobby();
+  return true;
+}
+/* Host: návrat z dohrané partie do lobby stejné místnosti. */
+function guestReturnToLobby() {
+  online.started = false;
+  online.dismissedWinnerDialog = null;
+  game = null;
+  $("eventModal").classList.add("hidden");
+  $("pawns").innerHTML = "";
+  renderPlayers();
+  $("btnDice").disabled = true;
+  setTurnLabel("Připravuje se hra…", null);
+  $("statusText").textContent = "Čekáš na zahájení hry správcem…";
+  $("onlineLobby").classList.remove("hidden");
+  $("onlineWaiting").classList.remove("hidden");
+  showSetup();
 }
 function endOnlineGame() {
   if (online.role !== "host") return;
@@ -1431,7 +1532,8 @@ function resetOnline() {
   try { if (online.peer) online.peer.destroy(); } catch (e) {}
   online.role = null; online.peer = null; online.hostConn = null;
   online.conns.clear(); online.disconnected.clear();
-  online.started = false; online.currentDialog = null; online.panelDialog = null;
+  online.started = false; online.inRematchLobby = false; online.dismissedWinnerDialog = null;
+  online.currentDialog = null; online.panelDialog = null;
   $("btnEndOnline").classList.add("hidden");
   $("onlineLobby").classList.add("hidden");
   $("onlineWaiting").classList.add("hidden");
@@ -1520,6 +1622,7 @@ function handleHostMessage(msg) {
     const assigned = pawnColorHex(msg.color) ||
       (online.lobbyPlayers[msg.index] && online.lobbyPlayers[msg.index].color);
     if (assigned) { myColor = assigned; myColorChosen = true; }
+    guestReturnToLobby();
     $("onlineTitle").textContent = "✉️ Byl jsi pozván do hry";
     $("onlineIntro").textContent = "Jsi připojený. Teď už jen počkej, než správce hru zahájí.";
     $("onlineSteps").classList.add("hidden");
@@ -1538,6 +1641,7 @@ function handleHostMessage(msg) {
     online.lobbyNames = online.lobbyPlayers.map((p) => p.name);
     const mine = online.lobbyPlayers[online.myIndex];
     if (mine && pawnColorHex(mine.color)) { myColor = mine.color; myColorChosen = true; }
+    if (!msg.started) guestReturnToLobby();
     renderLobby();
     if (!msg.started) onlineStatus("Čekáš na zahájení hry správcem…");
   } else if (msg.type === "state") {
@@ -1598,7 +1702,10 @@ $("btnRestart").addEventListener("click", () => {
   if (!testMode && (online.role === "guest" || online.inviteCode)) return;
   if (testMode) { stopTestMode(); return; }
   if (online.role === "guest") { setStatus("Hru může ukončit nebo restartovat jen správce."); return; }
-  if (online.role === "host" && online.started) { setStatus("Online hru ukončíš tlačítkem Ukončit hru."); return; }
+  // Po dohrání: Nová hra = odveta se stejnými hráči v lobby stejné místnosti.
+  if (online.role === "host" && online.started && game && game.winner) { returnToOnlineLobby(); return; }
+  if (online.role === "host" && online.started) { setStatus("Online hru ukončíš tlačítkem Ukončit hru. Další partii se stejnými hráči založíš po dohrání."); return; }
+  if (online.role === "host" && online.inRematchLobby) { onlineStatus("Další partii zahájíš tlačítkem Zahájit hru. Místnost ukončíš tlačítkem Ukončit hru."); return; }
   if (online.role === "host" && !online.started) resetOnline();
   if (game && !game.winner && game.busy) return;
   showSetup();
