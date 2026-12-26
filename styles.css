@@ -517,3 +517,17 @@ select,input[type=text]{
   .topbar-status{font-size:14px}
   .topbar-btns .btn{padding:8px 12px}
 }
+
+/* prostřední box topbaru přesně na středu obrazovky: krajní sloupce jsou
+   stejně široké, takže logo vlevo ani štítek TEST vpravo střed neposunou */
+.topbar{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center}
+.title-wrap{justify-self:start;min-width:0}
+.topbar-center{justify-self:center;width:min(620px,100%);margin:0}
+.topbar-btns{justify-self:end}
+@media (max-width:700px){
+  /* na úzké obrazovce logo a štítek nahoře, středový box celý pod nimi */
+  .topbar{grid-template-columns:minmax(0,1fr) auto;row-gap:8px}
+  .title-wrap{grid-column:1;grid-row:1}
+  .topbar-btns{grid-column:2;grid-row:1;margin-left:0}
+  .topbar-center{grid-column:1/-1;grid-row:2;width:100%;max-width:none}
+}
