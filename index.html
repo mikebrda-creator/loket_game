@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>LOKET – desková hra</title>
-<link rel="stylesheet" href="styles.css?v=20261226-dice-ease">
+<link rel="stylesheet" href="styles.css?v=20261226-target-opponent">
 </head>
 <body>
 <header class="topbar">
@@ -1486,17 +1486,22 @@
       "icon": "",
       "value": 3,
       "targetTileId": null,
-      "message": "Vlezl jsi do staré štoly hledat poklad. Našel jsi jen tmu, netopýry a vlastní ozvěnu. Než ses vymotal ven, byl jsi o kus zpátky – vrať se o 3 pole zpět.",
-      "aiNote": "Stará štola: hráč zabloudí a vrací se o 3 pole zpět.",
+      "message": "Našel jsi vchod do staré štoly a pověst o ukrytém pokladu. Sám se dovnitř nepohrneš – pošli tam hledat poklad jednoho soupeře. Vyber, kdo se v tmě a mezi netopýry ztratí a vrátí se o 3 pole zpět.",
+      "aiNote": "Stará štola: hráč pošle zvoleného soupeře hledat poklad, soupeř se vrací o 3 pole zpět.",
       "events": [
         {
           "id": "ev-stola-43",
-          "type": "trap_back",
+          "type": "target_opponent",
           "title": "U staré štoly ⛏️",
-          "message": "Vlezl jsi do staré štoly hledat poklad. Našel jsi jen tmu, netopýry a vlastní ozvěnu. Než ses vymotal ven, byl jsi o kus zpátky – vrať se o 3 pole zpět.",
+          "message": "Našel jsi vchod do staré štoly a pověst o ukrytém pokladu. Sám se dovnitř nepohrneš – pošli tam hledat poklad jednoho soupeře. Vyber, kdo se v tmě a mezi netopýry ztratí a vrátí se o 3 pole zpět.",
           "value": 3,
           "targetTileId": null,
-          "aiNote": "Stará štola: hráč zabloudí a vrací se o 3 pole zpět."
+          "aiNote": "Stará štola: hráč pošle zvoleného soupeře hledat poklad, soupeř se vrací o 3 pole zpět.",
+          "effect": {
+            "type": "back",
+            "value": 3,
+            "message": "{target} vlezl do štoly za pokladem. Našel jen tmu, netopýry a vlastní ozvěnu. Než se vymotal ven, byl o kus zpátky."
+          }
         }
       ],
       "eventMode": "cycle"
@@ -1543,17 +1548,22 @@
       "icon": "",
       "value": 1,
       "targetTileId": null,
-      "message": "Sedl sis na pařez přímo do mraveniště. Mravenci ti vlezli do kalhot a teď tancuješ jako na diskotéce. 1 kolo nehraješ, než se jich zbavíš.",
-      "aiNote": "Mraveniště: hráč 1 kolo nehraje.",
+      "message": "Našel jsi pařez plný mravenců. Stačí ho nenápadně podstrčit soupeři jako pohodlné odpočinkové místo. Vyber, komu mravenci vlezou do kalhot a 1 kolo nebude hrát.",
+      "aiNote": "Mraveniště: hráč podstrčí pařez zvolenému soupeři, soupeř 1 kolo nehraje.",
       "events": [
         {
           "id": "ev-mravenci-46",
-          "type": "trap_skip",
+          "type": "target_opponent",
           "title": "Mraveniště 🐜",
-          "message": "Sedl sis na pařez přímo do mraveniště. Mravenci ti vlezli do kalhot a teď tancuješ jako na diskotéce. 1 kolo nehraješ, než se jich zbavíš.",
+          "message": "Našel jsi pařez plný mravenců. Stačí ho nenápadně podstrčit soupeři jako pohodlné odpočinkové místo. Vyber, komu mravenci vlezou do kalhot a 1 kolo nebude hrát.",
           "value": 1,
           "targetTileId": null,
-          "aiNote": "Mraveniště: hráč 1 kolo nehraje."
+          "aiNote": "Mraveniště: hráč podstrčí pařez zvolenému soupeři, soupeř 1 kolo nehraje.",
+          "effect": {
+            "type": "skip",
+            "value": 1,
+            "message": "{target} si sedl přímo do mraveniště. Mravenci vlezli do kalhot a teď tancuje jako na diskotéce."
+          }
         }
       ],
       "eventMode": "cycle"
@@ -1750,32 +1760,23 @@
       "secondaryRoute": null,
       "type": "normal",
       "icon": "",
-      "value": 0,
+      "value": 2,
       "targetTileId": null,
-      "message": "Cesta vede těsně kolem včelích úlů. Hoď kostkou: 4–6 projdeš potichu a včely si tě nevšimnou, 1–3 tě včely proženou zpátky.",
-      "aiNote": "Včelí úly: hod 4–6 projde, hod 1–3 včely proženou hráče o 2 pole zpět.",
+      "message": "Cesta vede těsně kolem včelích úlů a včely jsou dneska nějaké nervózní. Jednoho soupeře můžeš poslat přímo kolem nich – včely už si ho najdou. Vyber, koho proženou zpět o 2 pole.",
+      "aiNote": "Včelí úly: hráč pošle zvoleného soupeře kolem úlů, včely ho proženou o 2 pole zpět.",
       "events": [
         {
           "id": "ev-vcely-55",
-          "type": "risk_roll",
+          "type": "target_opponent",
           "title": "Včelí úly 🐝",
-          "message": "Cesta vede těsně kolem včelích úlů. Hoď kostkou: 4–6 projdeš potichu a včely si tě nevšimnou, 1–3 tě včely proženou zpátky.",
-          "value": 0,
+          "message": "Cesta vede těsně kolem včelích úlů a včely jsou dneska nějaké nervózní. Jednoho soupeře můžeš poslat přímo kolem nich – včely už si ho najdou. Vyber, koho proženou zpět o 2 pole.",
+          "value": 2,
           "targetTileId": null,
-          "aiNote": "Včelí úly: hod 4–6 projde, hod 1–3 včely proženou hráče o 2 pole zpět.",
-          "successMode": "min",
-          "successMin": 4,
-          "successEffect": {
-            "type": "none",
-            "value": 0,
-            "targetTileId": null,
-            "message": "Prošel jsi potichu jako myška. Včely dál spokojeně bzučí a nic se neděje."
-          },
-          "failEffect": {
-            "type": "trap_back",
+          "aiNote": "Včelí úly: hráč pošle zvoleného soupeře kolem úlů, včely ho proženou o 2 pole zpět.",
+          "effect": {
+            "type": "back",
             "value": 2,
-            "targetTileId": null,
-            "message": "Včely tě prohnaly! Utíkáš zpátky o 2 pole a máváš rukama jako větrný mlýn."
+            "message": "{target} utíká před včelami a mává rukama jako větrný mlýn."
           }
         }
       ],
@@ -1823,17 +1824,22 @@
       "icon": "",
       "value": 4,
       "targetTileId": null,
-      "message": "Stezka se na srázu nad Ohří utrhla a ty ses svezl po zadku dolů mezi kopřivy. Vylezl jsi zpátky, ale o kus níž – vrať se o 4 pole zpět.",
-      "aiNote": "Sráz nad Ohří: hráč sklouzne a vrací se o 4 pole zpět.",
+      "message": "Na srázu nad Ohří je stezka uvolněná a pořádně klouže. Stačí soupeře nasměrovat tou horší cestou. Vyber, kdo se sveze po zadku do kopřiv a vrátí se o 4 pole zpět.",
+      "aiNote": "Sráz nad Ohří: hráč nasměruje zvoleného soupeře na kluzkou stezku, soupeř se vrací o 4 pole zpět.",
       "events": [
         {
           "id": "ev-sraz-58",
-          "type": "trap_back",
+          "type": "target_opponent",
           "title": "Sráz nad Ohří 🧗",
-          "message": "Stezka se na srázu nad Ohří utrhla a ty ses svezl po zadku dolů mezi kopřivy. Vylezl jsi zpátky, ale o kus níž – vrať se o 4 pole zpět.",
+          "message": "Na srázu nad Ohří je stezka uvolněná a pořádně klouže. Stačí soupeře nasměrovat tou horší cestou. Vyber, kdo se sveze po zadku do kopřiv a vrátí se o 4 pole zpět.",
           "value": 4,
           "targetTileId": null,
-          "aiNote": "Sráz nad Ohří: hráč sklouzne a vrací se o 4 pole zpět."
+          "aiNote": "Sráz nad Ohří: hráč nasměruje zvoleného soupeře na kluzkou stezku, soupeř se vrací o 4 pole zpět.",
+          "effect": {
+            "type": "back",
+            "value": 4,
+            "message": "{target}: stezka na srázu se utrhla a následoval skluz po zadku dolů mezi kopřivy."
+          }
         }
       ],
       "eventMode": "cycle"
@@ -2029,17 +2035,22 @@
       "icon": "",
       "value": 1,
       "targetTileId": null,
-      "message": "Zapadl jsi do závěje až po pás a boty ti zůstaly někde dole. Než se vyhrabeš a najdeš je, 1 kolo nehraješ.",
-      "aiNote": "Závěj: hráč 1 kolo nehraje.",
+      "message": "Našel jsi hlubokou závěj přesně na místě, kudy musí soupeři projít. Vyber, kdo do ní zapadne až po pás, ztratí boty a 1 kolo nebude hrát.",
+      "aiNote": "Závěj: hráč pošle zvoleného soupeře do závěje, soupeř 1 kolo nehraje.",
       "events": [
         {
           "id": "ev-zavej-66",
-          "type": "trap_skip",
+          "type": "target_opponent",
           "title": "Závěj u cesty ❄️",
-          "message": "Zapadl jsi do závěje až po pás a boty ti zůstaly někde dole. Než se vyhrabeš a najdeš je, 1 kolo nehraješ.",
+          "message": "Našel jsi hlubokou závěj přesně na místě, kudy musí soupeři projít. Vyber, kdo do ní zapadne až po pás, ztratí boty a 1 kolo nebude hrát.",
           "value": 1,
           "targetTileId": null,
-          "aiNote": "Závěj: hráč 1 kolo nehraje."
+          "aiNote": "Závěj: hráč pošle zvoleného soupeře do závěje, soupeř 1 kolo nehraje.",
+          "effect": {
+            "type": "skip",
+            "value": 1,
+            "message": "{target} skončil v závěji až po pás a boty zůstaly někde dole."
+          }
         }
       ],
       "eventMode": "cycle"
@@ -2463,17 +2474,22 @@
       "icon": "",
       "value": 2,
       "targetTileId": null,
-      "message": "Lávka přes potok je zpuchřelá a prkno pod tebou prasklo. Skončil jsi po kotníky ve vodě a musel jsi zpátky na břeh – vrať se o 2 pole zpět.",
-      "aiNote": "Rozbitá lávka: hráč se vrací o 2 pole zpět.",
+      "message": "Lávka přes potok je zpuchřelá a jedno prkno drží jen silou vůle. Pošli po ní jednoho soupeře. Vyber, komu prkno praskne a vrátí se o 2 pole zpět.",
+      "aiNote": "Rozbitá lávka: hráč pošle zvoleného soupeře přes lávku, soupeř se vrací o 2 pole zpět.",
       "events": [
         {
           "id": "ev-lavka-81",
-          "type": "trap_back",
+          "type": "target_opponent",
           "title": "Rozbitá lávka 🪵",
-          "message": "Lávka přes potok je zpuchřelá a prkno pod tebou prasklo. Skončil jsi po kotníky ve vodě a musel jsi zpátky na břeh – vrať se o 2 pole zpět.",
+          "message": "Lávka přes potok je zpuchřelá a jedno prkno drží jen silou vůle. Pošli po ní jednoho soupeře. Vyber, komu prkno praskne a vrátí se o 2 pole zpět.",
           "value": 2,
           "targetTileId": null,
-          "aiNote": "Rozbitá lávka: hráč se vrací o 2 pole zpět."
+          "aiNote": "Rozbitá lávka: hráč pošle zvoleného soupeře přes lávku, soupeř se vrací o 2 pole zpět.",
+          "effect": {
+            "type": "back",
+            "value": 2,
+            "message": "{target}: prkno na lávce prasklo, následovala koupel po kotníky a návrat na břeh."
+          }
         }
       ],
       "eventMode": "cycle"
@@ -2844,17 +2860,22 @@
       "icon": "",
       "value": 0,
       "targetTileId": null,
-      "message": "Přešel jsi po bobří hrázi a bobrům se to vůbec nelíbilo. Pustili vodu, proud tě strhl a odnesl až na začátek – vrať se na START!",
-      "aiNote": "Bobří hráz: proud odnese hráče na START.",
+      "message": "Bobři právě opravují hráz a stačí povolit pár větví. Vyber soupeře, na kterého pustíš vodu – proud ho odnese až na START!",
+      "aiNote": "Bobří hráz: hráč pustí vodu na zvoleného soupeře, proud ho odnese na START.",
       "events": [
         {
           "id": "ev-bobr-92",
-          "type": "trap_start",
+          "type": "target_opponent",
           "title": "Bobří hráz 🦫",
-          "message": "Přešel jsi po bobří hrázi a bobrům se to vůbec nelíbilo. Pustili vodu, proud tě strhl a odnesl až na začátek – vrať se na START!",
+          "message": "Bobři právě opravují hráz a stačí povolit pár větví. Vyber soupeře, na kterého pustíš vodu – proud ho odnese až na START!",
           "value": 0,
           "targetTileId": null,
-          "aiNote": "Bobří hráz: proud odnese hráče na START."
+          "aiNote": "Bobří hráz: hráč pustí vodu na zvoleného soupeře, proud ho odnese na START.",
+          "effect": {
+            "type": "start",
+            "value": 0,
+            "message": "Bobři pustili vodu a proud strhl hráče {target} až na začátek."
+          }
         }
       ],
       "eventMode": "cycle"
@@ -2985,17 +3006,22 @@
       "icon": "",
       "value": 2,
       "targetTileId": null,
-      "message": "U rybníčků ses zabořil do bahna a nechal tam botu. Než jsi ji vytáhl a očistil, sklouzl jsi zpátky – vrať se o 2 pole zpět.",
-      "aiNote": "Bahno u rybníčku: hráč se vrací o 2 pole zpět.",
+      "message": "U rybníčků je pořádné bahno, které jen čeká na cizí botu. Vyber soupeře, kterého tam pošleš zkratkou – zaboří se a vrátí se o 2 pole zpět.",
+      "aiNote": "Bahno u rybníčků: hráč pošle zvoleného soupeře zkratkou přes bahno, soupeř se vrací o 2 pole zpět.",
       "events": [
         {
           "id": "ev-rybnicky-97",
-          "type": "trap_back",
+          "type": "target_opponent",
           "title": "Bahno u rybníčku 🦆",
-          "message": "U rybníčků ses zabořil do bahna a nechal tam botu. Než jsi ji vytáhl a očistil, sklouzl jsi zpátky – vrať se o 2 pole zpět.",
+          "message": "U rybníčků je pořádné bahno, které jen čeká na cizí botu. Vyber soupeře, kterého tam pošleš zkratkou – zaboří se a vrátí se o 2 pole zpět.",
           "value": 2,
           "targetTileId": null,
-          "aiNote": "Bahno u rybníčku: hráč se vrací o 2 pole zpět."
+          "aiNote": "Bahno u rybníčků: hráč pošle zvoleného soupeře zkratkou přes bahno, soupeř se vrací o 2 pole zpět.",
+          "effect": {
+            "type": "back",
+            "value": 2,
+            "message": "{target}: bahno u rybníčků si nechalo jednu botu a cesta vede o kus zpátky."
+          }
         }
       ],
       "eventMode": "cycle"
@@ -3595,6 +3621,6 @@
   "annotations": []
 };</script>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-<script src="game.js?v=20261226-dice-ease"></script>
+<script src="game.js?v=20261226-target-opponent"></script>
 </body>
 </html>

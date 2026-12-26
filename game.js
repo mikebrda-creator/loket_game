@@ -337,7 +337,7 @@ function replaceRefs(text) {
 function boldKeyEvents(text) {
   const esc = replaceRefs(text).replace(/&/g, "&amp;").replace(/</g, "&lt;");
   return esc
-    .replace(/(\d+\s*kolo\(a\) nehraješ|\d+\s*kola? nehraješ|1 kolo nehraješ)/g, "<strong>$1</strong>")
+    .replace(/(\d+\s*kolo\(a\) nehraješ|\d+\s*kola? nehraješ|1 kolo nehraješ|\d+\s*kolo\(a\) nehraje|\d+\s*kola? nehraje|1 kolo nehraje)/g, "<strong>$1</strong>")
     .replace(/(POSOUVÁM TĚ[^.!]*[.!]|PŘESOUVÁM TĚ[^.!]*[.!])/g, "<strong>$1</strong>")
     .replace(/(zpět na START|znovu na START|na START)/g, "<strong>$1</strong>")
     .replace(/(házíš ještě jednou|házet ještě jednou|hoď ještě jednou)/gi, "<strong>$1</strong>")
@@ -383,7 +383,14 @@ function renderDialogContent(d, clickable, onAction) {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "btn btn-full" + (a.primary ? " btn-primary" : "");
-    btn.textContent = a.label;
+    if (a.color) {
+      const dot = document.createElement("span");
+      dot.className = "action-dot";
+      dot.style.background = safeHexColor(a.color);
+      dot.setAttribute("aria-hidden", "true");
+      btn.appendChild(dot);
+    }
+    btn.appendChild(document.createTextNode(a.label));
     btn.disabled = !clickable;
     btn.addEventListener("click", () => onAction(i));
     box.appendChild(btn);
@@ -400,7 +407,7 @@ function showDialog({ icon = "📜", title = "", player = "", diceFace = "", mes
       icon, title: replaceRefs(title), player, diceFace,
       messageText: message,
       rows: rows || null, footer: replaceRefs(footer),
-      actions: list.map((a) => ({ label: a.label, primary: !!a.primary })),
+      actions: list.map((a) => ({ label: a.label, primary: !!a.primary, color: a.color ? safeHexColor(a.color) : null })),
       ownerIndex, hostOnly: !!hostOnly,
       sealColor: game && game.players[game.turnIndex] ? game.players[game.turnIndex].color : null,
       sealDark: isDarkColor(game && game.players[game.turnIndex] ? game.players[game.turnIndex].color : null)
@@ -826,6 +833,91 @@ async function executeEvent(player, tile, picked) {
   return executeEffect(player, tile, ev, ev.title || tile.name || `Políčko #${tile.id}`, seq);
 }
 
+
+/* Útok na zvoleného soupeře: hráč na tahu si v dialogu vybere, koho efekt
+   postihne. Výběr dělá vždy hráč na tahu (host přes zrcadlený dialog,
+   správce volbu ověří jako u ostatních dialogů), efekt provede správcův
+   prohlížeč. Štít soupeře efekt zruší. Posun zpět nespouští pravidlo
+   políčka dopadu, takže nevzniká smyčka. */
+async function executeTargetOpponent(player, tile, ev, title, who) {
+  const effect = ev.effect || {};
+  const kind = ["back", "skip", "start"].includes(effect.type) ? effect.type : "back";
+  const amount = Number(effect.value ?? ev.value) || (kind === "start" ? 0 : 1);
+  const actorIndex = game.players.indexOf(player);
+  const opponents = game.players
+    .map((p, i) => ({ p, i }))
+    .filter(({ i }) => i !== actorIndex);
+  if (!opponents.length) {
+    await showDialog({
+      icon: "🎯", title, player: who,
+      message: `${ev.message || ""}\n\nNení tu žádný soupeř, kterého bys mohl ovlivnit. Nic se nestane.`.trim()
+    });
+    return null;
+  }
+  const choice = await showDialog({
+    icon: "🎯", title, player: who,
+    message: ev.message || "Vyber soupeře, kterého efekt postihne:",
+    footer: "Vyber soupeře:",
+    actions: opponents.map(({ p, i }) => ({
+      label: `🎯 ${p.name}`, value: i, color: p.color, primary: opponents.length === 1
+    }))
+  });
+  // Ověření volby: musí jít o existujícího soupeře, ne o hráče samotného.
+  if (!Number.isInteger(choice) || choice === actorIndex || !game.players[choice]) return null;
+  const target = game.players[choice];
+  const story = String(effect.message || "")
+    .replaceAll("{target}", target.name)
+    .replaceAll("{actor}", player.name);
+  if (target.shield) {
+    target.shield = false;
+    log(`🛡 ${target.name}: štít zablokoval útok hráče ${player.name} na #${tile.id}!`, "#229954");
+    await showDialog({
+      icon: "🛡", title: "Štít soupeře útok odrazil!", player: who,
+      message: `${story} Jenže ${target.name} měl ochranný štít – efekt se ruší a nic se nestane.`.trim()
+    });
+    refresh();
+    return null;
+  }
+  let summary = "";
+  if (kind === "skip") summary = `⏸ ${target.name}: ${amount} kolo(a) nehraje!`;
+  else if (kind === "start") summary = `⬅️ ${target.name} se vrací zpět na START!`;
+  else summary = `⬅️ ${target.name} se posouvá o ${amount} polí zpět!`;
+  log(`🎯 ${player.name} zvolil soupeře ${target.name} (${kind}${kind === "start" ? "" : " " + amount}) na #${tile.id}.`, "#c0392b");
+  await showDialog({
+    icon: "🎯", title: `Zásah: ${target.name}!`, player: who,
+    message: `${story} ${summary}`.trim()
+  });
+  if (gameAborted) return null;
+  if (kind === "skip") {
+    target.skipTurns += amount;
+    refresh();
+  } else if (kind === "start") {
+    target.tileId = startId();
+    target.trail = [startId()];
+    resetJumpState(target);
+    target.needsStartRoll = true;
+    target.startTargetId = null;
+    refresh();
+    await sleep(200);
+  } else {
+    const beforeId = target.tileId;
+    await moveBackward(target, amount);
+    if (target.tileId !== beforeId) {
+      // po zásahu už neplatí dřív zvolený směr ani opakování výzvy
+      target.chosenBranch = null;
+      target.reverseRoute = null;
+      if (target.repeatTileId && target.tileId !== target.repeatTileId) target.repeatTileId = null;
+      if (target.tileId === startId()) {
+        target.needsStartRoll = true;
+        target.startTargetId = null;
+      }
+    }
+    refresh();
+  }
+  broadcastState();
+  return null;
+}
+
 async function executeEffect(player, tile, ev, title, seq = "") {
   const val = Number(ev.value) || 0;
   const who = player.name + seq;
@@ -1020,6 +1112,9 @@ async function executeEffect(player, tile, ev, title, seq = "") {
       }
       return null;
     }
+
+    case "target_opponent":
+      return executeTargetOpponent(player, tile, ev, title, who);
 
     case "choice_ab": {
       const options = (ev.options || []).slice(0, 2);
@@ -1651,7 +1746,8 @@ function handleHostMessage(msg) {
         typeof msg.turnLabel !== "string" || typeof msg.status !== "string" || typeof msg.diceFace !== "string" ||
         (msg.winner !== null && typeof msg.winner !== "string") ||
         (msg.dialog && (!Number.isInteger(msg.dialog.ownerIndex) || msg.dialog.ownerIndex < 0 || msg.dialog.ownerIndex >= msg.players.length ||
-          !Array.isArray(msg.dialog.actions) || msg.dialog.actions.some((a) => !a || typeof a.label !== "string") ||
+          !Array.isArray(msg.dialog.actions) || msg.dialog.actions.some((a) => !a || typeof a.label !== "string" ||
+            (a.color !== null && a.color !== undefined && (typeof a.color !== "string" || !/^#[0-9a-f]{6}$/i.test(a.color)))) ||
           (msg.dialog.rows !== null && msg.dialog.rows !== undefined &&
             (!Array.isArray(msg.dialog.rows) || msg.dialog.rows.some((row) => !row || typeof row.condition !== "string" || typeof row.label !== "string")))))) return;
     online.started = true;

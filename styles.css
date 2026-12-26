@@ -76,6 +76,8 @@ body{
 .btn-primary{background:linear-gradient(180deg,#b03a2a,var(--red));border-color:#5e1f16}
 .btn-dice{flex:1;font-size:19px;padding:16px 10px}
 .btn-full{width:100%;margin-top:8px;font-size:17px}
+#eventActions .btn{display:flex;align-items:center;justify-content:center;gap:10px}
+.action-dot{width:18px;height:18px;border-radius:50%;border:2px solid #fff8e7;box-shadow:0 1px 4px rgba(0,0,0,.5);flex:0 0 18px}
 .btn-ghost{background:transparent;border-color:var(--gold2);color:var(--parchment2);box-shadow:none}
 .player-row{
   display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;margin-bottom:6px;
