@@ -286,7 +286,8 @@ function renderDialogContent(d, clickable, onAction) {
   $("eventIcon").textContent = d.icon || "📜";
   if (d.sealColor) {
     const seal = $("eventIcon");
-    seal.style.background = `radial-gradient(circle at 35% 30%, ${d.sealColor}, ${d.sealColor} 55%, rgba(0,0,0,.45) 130%)`;
+    const sealColor = safeHexColor(d.sealColor);
+    seal.style.background = `radial-gradient(circle at 35% 30%, ${sealColor}, ${sealColor} 55%, rgba(0,0,0,.45) 130%)`;
     seal.style.color = d.sealDark ? "#ffffff" : "#111111";
   }
   $("eventTitle").textContent = d.title || "";
@@ -301,14 +302,14 @@ function renderDialogContent(d, clickable, onAction) {
     dice.textContent = d.diceFace;
     playerEl.append(" • ", dice);
   }
-  $("eventMessage").innerHTML = d.messageHTML || "";
+  $("eventMessage").innerHTML = boldKeyEvents(d.messageText || "");
   const rowsBox = $("eventRows");
   rowsBox.innerHTML = "";
   if (d.rows && d.rows.length) {
     for (const r of d.rows) {
       const div = document.createElement("div"); div.className = "branch-row" + (r.chosen ? " chosen" : "");
       const badge = document.createElement("span"); badge.className = "branch-badge"; badge.textContent = r.condition;
-      const dot = document.createElement("span"); dot.className = "branch-dot"; dot.style.background = r.color || "#888";
+      const dot = document.createElement("span"); dot.className = "branch-dot"; dot.style.backgroundColor = safeHexColor(r.color);
       const lab = document.createElement("span"); lab.className = "branch-label"; lab.textContent = r.label;
       const tgt = document.createElement("span"); tgt.className = "branch-target"; tgt.textContent = r.target || "";
       div.append(badge, dot, lab, tgt); rowsBox.appendChild(div);
@@ -334,7 +335,7 @@ function showDialog({ icon = "📜", title = "", player = "", diceFace = "", mes
     const ownerIndex = game ? game.turnIndex : 0;
     const data = {
       icon, title: replaceRefs(title), player, diceFace,
-      messageHTML: boldKeyEvents(message),
+      messageText: message,
       rows: rows || null, footer: replaceRefs(footer),
       actions: list.map((a) => ({ label: a.label, primary: !!a.primary })),
       ownerIndex,
@@ -418,7 +419,7 @@ function beginTurn() {
     }
     $("eventModal").classList.remove("hidden");
     online.panelDialog = {
-      icon: "🧭", title: "Pravidlo startu", player: "", messageHTML: "", footer: "",
+      icon: "🧭", title: "Pravidlo startu", player: "", messageText: "", footer: "",
       rows: rules.map((r) => ({ condition: `${r.min}–${r.max}`, color: routeInfo(r.route).color, label: r.label || routeInfo(r.route).label, target: "" })),
       actions: [], ownerIndex: game.turnIndex,
       sealColor: p.color, sealDark: game.turnIndex === 1 || game.turnIndex === 3
@@ -1240,7 +1241,7 @@ function handleGuestMessage(conn, msg) {
     if (game.turnIndex === entry.index && !game.busy && !game.winner && !online.currentDialog) onDice();
   } else if (msg.type === "dialog") {
     const cur = online.currentDialog;
-    if (cur && cur.ownerIndex === entry.index && cur.values[msg.index] !== undefined) {
+    if (cur && cur.ownerIndex === entry.index && Number.isInteger(msg.index) && msg.index >= 0 && msg.index < cur.values.length && cur.values[msg.index] !== undefined) {
       cur.finish(cur.values[msg.index]);
     }
   }
@@ -1377,6 +1378,10 @@ function handleHostMessage(msg) {
     renderLobby();
     if (!msg.started) onlineStatus("Čekáš na zahájení hry správcem…");
   } else if (msg.type === "state") {
+    if (!Array.isArray(msg.players) || msg.players.length < 2 || msg.players.length > 4 ||
+        !Number.isInteger(msg.turnIndex) || msg.turnIndex < 0 || msg.turnIndex >= msg.players.length ||
+        msg.players.some((p) => !p || typeof p.name !== "string" || !tileById(p.tileId)) ||
+        (msg.dialog && (!Array.isArray(msg.dialog.actions) || (msg.dialog.rows && !Array.isArray(msg.dialog.rows))))) return;
     online.started = true;
     applyState(msg);
   } else if (msg.type === "diceAnim") {
