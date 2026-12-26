@@ -12,7 +12,6 @@ let tilesById = new Map();
 let outgoing = new Map();
 let incoming = new Map();
 let game = null;
-let gameLogEntries = [];
 
 /* ---------- online režim přes odkaz (PeerJS, hostitel je autorita) ---------- */
 const online = {
@@ -143,7 +142,7 @@ function renderPawns() {
     if (!t) return;
     const group = byTile.get(p.tileId);
     const idx = group.indexOf(i);
-    const offset = (idx - (group.length - 1) / 2) * 17;
+    const offset = (idx - (group.length - 1) / 2) * 11;
     const el = document.createElement("div");
     el.className = "pawn" + (game.turnIndex === i && !game.winner ? " active" : "");
     el.style.background = p.color;
@@ -161,7 +160,7 @@ function escapeHtml(s) {
 }
 
 function renderPlayers() {
-  const box = $("playersList");
+  const box = $("topbarPlayers");
   if (!box) return;
   box.replaceChildren();
   if (!game) return;
@@ -189,29 +188,7 @@ function renderPlayers() {
 function safeHexColor(value) {
   return typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value : "#8a6238";
 }
-function renderGameLog() {
-  const box = $("gameLog");
-  if (!box) return;
-  box.replaceChildren();
-  for (const entry of gameLogEntries.slice(-80)) {
-    const row = document.createElement("div");
-    row.className = "game-log-entry";
-    const mark = document.createElement("span");
-    mark.className = "game-log-mark";
-    mark.style.backgroundColor = safeHexColor(entry.color);
-    const text = document.createElement("span");
-    text.textContent = entry.text;
-    row.append(mark, text);
-    box.appendChild(row);
-  }
-  box.scrollTop = box.scrollHeight;
-}
-function log(message, color = "#6d4c2f") {
-  gameLogEntries.push({ text: String(message), color: safeHexColor(color) });
-  if (gameLogEntries.length > 80) gameLogEntries.splice(0, gameLogEntries.length - 80);
-  renderGameLog();
-  broadcastState();
-}
+function log() {}
 
 function setStatus(text) { $("statusText").textContent = text; broadcastState(); }
 function refresh() {
@@ -375,8 +352,6 @@ function showSetup() {
   $("setupModal").classList.remove("hidden");
 }
 function startGameWithNames(names) {
-  gameLogEntries = [];
-  renderGameLog();
   game = {
     players: names.map((name, i) => ({
       name,
@@ -1108,7 +1083,6 @@ function broadcastState() {
     status: $("statusText").textContent,
     diceFace: $("diceFace").textContent,
     diceReady: !$("btnDice").disabled || (game && !game.busy && !game.winner && !online.currentDialog),
-    logs: gameLogEntries.slice(-80),
     dialog: online.currentDialog ? online.currentDialog.data : online.panelDialog
   });
 }
@@ -1121,10 +1095,8 @@ function applyState(msg) {
     busy: true, tileEventCursor: {}
   };
   $("setupModal").classList.add("hidden");
-  gameLogEntries = Array.isArray(msg.logs) ? msg.logs.filter((entry) => entry && typeof entry.text === "string").slice(-80).map((entry) => ({ text: entry.text.slice(0, 500), color: safeHexColor(entry.color) })) : [];
   renderPawns();
   renderPlayers();
-  renderGameLog();
   if (prevTiles.length && msg.players.some((p, i) => prevTiles[i] !== undefined && prevTiles[i] !== p.tileId)) pawnStepSound();
   $("turnLabel").textContent = msg.turnLabel;
   $("turnLabel").style.color = safeHexColor(msg.turnColor);
