@@ -1218,6 +1218,8 @@ function createOnlineGame() {
       online.role = null;
       try { peer.destroy(); } catch (e) {}
       createButton.disabled = false;
+      createButton.classList.remove("hidden");
+      $("onlineLobby").classList.add("hidden");
       onlineStatus("Online spojení se nepodařilo vytvořit. Zkus to znovu.");
     });
   };
@@ -1282,6 +1284,7 @@ function endOnlineGame() {
   resetOnline();
   game = null;
   renderPawns();
+  renderPlayers();
   $("turnLabel").textContent = "Připravuje se hra…";
   setStatus("Online hra byla ukončena.");
   showSetup();
