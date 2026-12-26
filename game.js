@@ -165,10 +165,22 @@ function renderBoard() {
     if (t.type === "junction" && t.junctionRule) {
       g.appendChild(svgEl("circle", { cx: t.x, cy: t.y, r: 15, fill: "none", stroke: "#fff8e7", "stroke-width": 3.5 }));
     }
+    const isSpecial = t.type === "start" || t.type === "finish";
+    const radius = isSpecial ? 17.5 : 11.5;
     g.appendChild(svgEl("circle", {
-      cx: t.x, cy: t.y, r: 11.5, fill: routeInfo(t.route).color,
-      stroke: "#fff8e7", "stroke-width": 2
+      cx: t.x, cy: t.y, r: radius, fill: routeInfo(t.route).color,
+      stroke: "#fff8e7", "stroke-width": isSpecial ? 3 : 2
     }));
+    if (isSpecial) {
+      const label = svgEl("text", {
+        x: t.x, y: t.y + 3, "text-anchor": "middle",
+        "font-size": t.type === "start" ? 8.5 : 10, "font-weight": "bold",
+        fill: "#fff8e7", stroke: "rgba(0,0,0,.45)", "stroke-width": 0.4,
+        "paint-order": "stroke"
+      });
+      label.textContent = t.type === "start" ? "START" : "CÍL";
+      g.appendChild(label);
+    }
     if (t.secondaryRoute) {
       g.appendChild(svgEl("path", {
         d: `M ${t.x} ${t.y - 11.5} A 11.5 11.5 0 0 0 ${t.x} ${t.y + 11.5} Z`,
@@ -208,7 +220,7 @@ function renderPawns() {
     if (!t) return;
     const group = byTile.get(p.tileId);
     const idx = group.indexOf(i);
-    const offset = (idx - (group.length - 1) / 2) * 17;
+    const offset = (idx - (group.length - 1) / 2) * ((t.type === "start" || t.type === "finish") ? 20 : 17);
     const el = document.createElement("div");
     el.className = "pawn" + (game.turnIndex === i && !game.winner ? " active" : "");
     el.style.background = p.color;
