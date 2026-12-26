@@ -409,7 +409,7 @@ select,input[type=text]{
    dílů a pod tím sklenice s dílky (grafika stejná jako dřív v topbaru) */
 .alko-meter{
   width:100%;
-  padding:10px 14px 12px;border:1.5px solid rgba(212,175,55,.85);border-radius:14px;
+  padding:10px 14px 12px;border:1.5px solid rgba(193,154,107,.9);border-radius:14px;
   background:
     radial-gradient(120% 90% at 50% 0%,rgba(255,226,138,.16),transparent 60%),
     linear-gradient(180deg,rgba(58,38,18,.72),rgba(43,28,13,.55));
@@ -419,7 +419,7 @@ select,input[type=text]{
 .alko-meter-head{
   display:flex;align-items:baseline;justify-content:space-between;gap:10px;
   margin-bottom:6px;padding-bottom:5px;
-  border-bottom:1px solid rgba(212,175,55,.45);
+  border-bottom:1px solid rgba(193,154,107,.5);
   box-shadow:0 1px 0 rgba(0,0,0,.35);
 }
 .alko-meter-title{font-size:14.5px;font-weight:bold;letter-spacing:.04em;color:#f3d27a;white-space:nowrap}
