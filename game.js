@@ -94,8 +94,7 @@ function stopTestMode() {
 }
 document.addEventListener("keydown", (e) => {
   if (e.repeat) return;
-  if (!(e.ctrlKey || e.metaKey)) return; // Ctrl+T / Cmd+T (Shift navíc nevadí)
-  if (e.code !== "KeyT" && (e.key || "").toLowerCase() !== "t") return;
+  if (e.code !== "F9" && e.key !== "F9") return; // F9 – testovací režim
   if (isOnline()) return; // během online hry zkratku ignorovat
   e.preventDefault();
   if (testMode) stopTestMode(); else startTestMode();
