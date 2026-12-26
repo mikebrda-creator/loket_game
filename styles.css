@@ -274,3 +274,10 @@ select,input[type=text]{
     repeating-linear-gradient(0deg, rgba(255,235,180,.025) 0 3px, transparent 3px 7px),
     linear-gradient(160deg,#241708,#4a3018 48%,#1d1206);
 }
+
+/* úvodní karta: obsah nesmí přetékat přes spodní hranu (zlatá linka přes tlačítko).
+   Karta roste s obsahem, posouvá se celý modal; tlačítka mají odsazení od hrany. */
+#setupModal{padding-bottom:40px}
+.setup-card{max-height:none;padding-bottom:38px}
+.setup-card .btn-full{margin-bottom:4px}
+.setup-card #onlineStatus{margin-bottom:0}
