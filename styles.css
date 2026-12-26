@@ -404,70 +404,74 @@ select,input[type=text]{
 .btn-test-mode:hover{opacity:1;background:rgba(123,31,162,.08)}
 
 
-/* graf vypitých piv úplně vpravo v topbaru */
-.beer-chart{
-  flex:0 0 auto;margin-left:auto;display:flex;align-items:center;gap:8px;
-  padding:5px 10px 4px;border:1.5px solid rgba(201,162,39,.75);border-radius:12px;
+/* alko metr úplně vpravo v topbaru: vodorovný proužek pro každého hráče */
+.alko-meter{
+  flex:0 1 252px;min-width:218px;margin-left:auto;
+  padding:6px 10px 7px;border:1.5px solid rgba(201,162,39,.75);border-radius:12px;
   background:linear-gradient(180deg,rgba(43,28,13,.58),rgba(43,28,13,.38));
   box-shadow:inset 0 1px 0 rgba(255,235,180,.3),0 3px 9px rgba(0,0,0,.32);
-}
-.beer-chart-title{
-  writing-mode:vertical-rl;transform:rotate(180deg);
-  font-size:11px;font-weight:bold;letter-spacing:.08em;color:#f3d27a;
-  text-shadow:0 1px 2px rgba(0,0,0,.8);white-space:nowrap;
-}
-.beer-chart-bars{display:flex;align-items:flex-end;gap:6px}
-.beer-chart-item{
-  width:22px;display:flex;flex-direction:column;align-items:center;gap:1px;
   color:#fff8e7;text-shadow:0 1px 2px rgba(0,0,0,.85);
 }
-.beer-chart-count{font-size:13px;font-weight:bold;line-height:1.1}
-.beer-chart-track{
-  width:15px;height:30px;display:flex;align-items:flex-end;
-  border-bottom:2px solid rgba(248,237,207,.75);
-  background:linear-gradient(180deg,rgba(255,248,231,.08),rgba(255,248,231,.02));
+.alko-meter-head{
+  display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:4px;
 }
-.beer-chart-bar{
-  display:block;width:100%;min-height:3px;border:1px solid rgba(26,18,8,.85);
-  border-bottom:none;border-radius:3px 3px 0 0;
+.alko-meter-title{font-size:14px;font-weight:bold;letter-spacing:.03em;color:#f3d27a;white-space:nowrap}
+.alko-meter-scale{font-size:10.5px;font-style:italic;color:#f7e7bd;white-space:nowrap}
+.alko-meter-rows{display:flex;flex-direction:column;gap:3px}
+.alko-meter-row{
+  display:grid;grid-template-columns:minmax(52px,72px) minmax(64px,1fr) 52px;
+  align-items:center;gap:7px;min-height:16px;border-radius:6px;padding:0 2px;
+}
+.alko-meter-row.active{background:rgba(255,226,138,.14);box-shadow:inset 0 0 0 1px rgba(255,226,138,.45)}
+.alko-meter-name{
+  min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font-size:12.5px;font-weight:bold;line-height:1.15;color:#f7e7bd;
+}
+.alko-meter-row.active .alko-meter-name{color:#ffe28a}
+.alko-meter-track{
+  --alko-ticks:10;
+  position:relative;display:block;height:10px;overflow:hidden;border-radius:999px;
+  border:1px solid rgba(248,237,207,.72);
+  background:
+    repeating-linear-gradient(90deg,transparent 0 calc(100% / var(--alko-ticks) - 1px),rgba(248,237,207,.55) calc(100% / var(--alko-ticks) - 1px) calc(100% / var(--alko-ticks))),
+    linear-gradient(180deg,rgba(255,248,231,.20),rgba(255,248,231,.05));
+  box-shadow:inset 0 1px 3px rgba(0,0,0,.55);
+}
+.alko-meter-fill{
+  display:block;height:100%;min-width:0;border-radius:999px;
   box-shadow:inset 0 2px 2px rgba(255,255,255,.45),inset 0 -3px 4px rgba(0,0,0,.28);
-  transition:height .45s ease;
+  transition:width .45s ease;
 }
-.beer-chart-initial{font-size:12px;font-weight:bold;line-height:1.15;color:#f7e7bd}
-.beer-chart-item.active .beer-chart-count,
-.beer-chart-item.active .beer-chart-initial{color:#ffe28a}
-.beer-chart-item.active .beer-chart-track{border-bottom-color:#ffe28a}
+.alko-meter-count{font-size:12px;font-weight:bold;line-height:1.15;text-align:right;white-space:nowrap}
 
-/* Nová hra: dřevěné tlačítko pevně v levém dolním rohu obrazovky.
-   Úvodní lobby (z-index 100) ho dál překrývá, hostům ho skrývá .hidden. */
-#btnRestart.btn-restart-floating{
+/* Nová hra a Ukončit hru: správcovská tlačítka pevně v levém dolním rohu.
+   Úvodní lobby (z-index 100) je dál překrývá, hostům je skrývá .hidden. */
+.floating-actions{
   position:fixed;left:max(16px,env(safe-area-inset-left));
   bottom:max(16px,env(safe-area-inset-bottom));z-index:45;
+  display:flex;gap:10px;align-items:center;
 }
 @media (max-width:980px){
-  .beer-chart{gap:6px;padding:4px 8px 3px}
-  .beer-chart-bars{gap:4px}
-  .beer-chart-item{width:19px}
-  .beer-chart-track{width:13px;height:26px}
+  .alko-meter{flex-basis:224px;min-width:196px;padding:5px 8px 6px}
+  .alko-meter-row{grid-template-columns:minmax(46px,60px) minmax(52px,1fr) 48px;gap:6px}
+  .alko-meter-name{font-size:12px}
+  .alko-meter-count{font-size:11.5px}
+  .alko-meter-scale{font-size:10px}
   .topbar-center{padding-left:16px;padding-right:16px}
 }
 @media (max-width:700px){
-  /* na úzké obrazovce střed topbaru na vlastní řádek, graf zůstává vpravo nahoře */
+  /* na úzké obrazovce střed topbaru na vlastní řádek, alko metr zůstává vpravo */
   .topbar{flex-wrap:wrap;row-gap:8px}
   .title-wrap{order:1}
   .topbar-btns{order:2;margin-left:auto}
-  .beer-chart{order:3;margin-left:0}
+  .alko-meter{order:3;flex:1 1 218px;max-width:300px;margin-left:auto}
   .topbar-center{order:4;flex:1 1 100%;max-width:none}
-  .beer-chart-title{display:none}
-  .beer-chart-item{width:17px}
-  .beer-chart-count{font-size:12px}
-  .beer-chart-track{width:12px;height:24px}
-  .beer-chart-initial{font-size:11px}
-  #btnRestart.btn-restart-floating{
+  .floating-actions{
     left:max(10px,env(safe-area-inset-left));
     bottom:max(10px,env(safe-area-inset-bottom));
-    padding:8px 13px;font-size:14px;
+    gap:8px;
   }
+  .floating-actions .btn{padding:8px 13px;font-size:14px}
 }
 
 /* panel testování políček – jen v testovacím režimu, v sidebaru pod kostkou */

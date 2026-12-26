@@ -94,7 +94,7 @@ function stopTestMode() {
   $("eventModal").classList.add("hidden");
   $("pawns").innerHTML = "";
   $("btnDice").disabled = true;
-  hideBeerChart();
+  hideAlkoMeter();
   setTurnLabel("Připravuje se hra…", null);
   $("statusText").textContent = "Vytvoř online hru, nebo se připoj přes odkaz.";
   showSetup();
@@ -131,7 +131,7 @@ function testTileStateSummary() {
   if (player.doubleNext) bits.push("příští hod ×2");
   if (player.halfNext) bits.push("příští hod ÷2");
   if (player.chosenBranch) bits.push(`zvolený směr na #${player.chosenBranch.targetTileId}`);
-  bits.push(`piva 🍺 ×${Number(player.beers) || 0}`);
+  bits.push(`alko metr 🍺 ${Number(player.beers) || 0} ${dilWord(Number(player.beers) || 0)}`);
   return bits.join(" • ") + ".";
 }
 function updateTestTilePanelVisibility() {
@@ -169,7 +169,7 @@ function resetTestTileState() {
   player.needsStartRoll = player.tileId === startId();
   refresh();
   beginTurn();
-  setTestTileStatus(`Stav resetován (stání, štít, piva i pořadí pravidel). ${testTileStateSummary()}`);
+  setTestTileStatus(`Stav resetován (stání, štít, alko metr i pořadí pravidel). ${testTileStateSummary()}`);
   updateTestTilePanelVisibility();
 }
 async function runTestTile() {
@@ -423,51 +423,56 @@ function setTurnLabel(text, color) {
   }
 }
 function setStatus(text) { if (gameAborted) return; $("statusText").textContent = text; broadcastState(); }
-/* Počítadlo vypitých piv – jen pro zábavu, bez vlivu na hru.
-   Přičítá se na pitných políčkách podle pole beers / beersFromRoll v datech. */
-function beerLabel(p) { return `🍺 ×${Number(p && p.beers) || 0}`; }
-/* Malý sloupcový graf piv úplně vpravo v topbaru: sloupec v barvě figurky,
-   nad ním počet a pod ním iniciála hráče. Data chodí online ve snapshotu
-   (players[].beers), takže se graf synchronizuje správci i hostům. */
-function updateBeerChart() {
-  const chart = $("beerChart");
-  const bars = $("beerChartBars");
-  if (!chart || !bars) return;
-  const players = game && Array.isArray(game.players) ? game.players : [];
-  if (!players.length) { bars.innerHTML = ""; chart.classList.add("hidden"); return; }
-  const counts = players.map((p) => Math.max(0, Number(p && p.beers) || 0));
-  const max = Math.max(1, ...counts);
-  bars.innerHTML = "";
-  players.forEach((p, i) => {
-    const item = document.createElement("div");
-    item.className = "beer-chart-item" + (game.turnIndex === i && !game.winner ? " active" : "");
-    item.title = `${p.name}: ${counts[i]} ${counts[i] === 1 ? "pivo" : "piv"}`;
-    const count = document.createElement("span");
-    count.className = "beer-chart-count";
-    count.textContent = String(counts[i]);
-    const track = document.createElement("span");
-    track.className = "beer-chart-track";
-    const bar = document.createElement("span");
-    bar.className = "beer-chart-bar";
-    bar.style.height = `${Math.max(8, Math.round((counts[i] / max) * 100))}%`;
-    bar.style.background = safeHexColor(p.color);
-    track.appendChild(bar);
-    const initial = document.createElement("span");
-    initial.className = "beer-chart-initial";
-    const letter = String(p.name || "").trim().match(/[\p{L}\p{N}]/u);
-    initial.textContent = letter ? letter[0].toLocaleUpperCase("cs") : String(i + 1);
-    item.append(count, track, initial);
-    bars.appendChild(item);
-  });
-  chart.setAttribute("aria-label",
-    "Vypitá piva: " + players.map((p, i) => `${p.name} ${counts[i]}`).join(", "));
-  chart.classList.remove("hidden");
+/* Alko metr – jen pro zábavu, bez vlivu na hru. Pivo/lahvoň = 1 díl,
+   panák = 2 díly. V datech i online snapshotu se díly dál nesou v poli
+   beers / beersFromRoll (players[].beers), takže se synchronizují všem. */
+function dilWord(n) { return n === 1 ? "díl" : n >= 2 && n <= 4 ? "díly" : "dílů"; }
+function alkoLabel(p) {
+  const n = Math.max(0, Number(p && p.beers) || 0);
+  return `🍺 ${n} ${dilWord(n)}`;
 }
-function hideBeerChart() {
-  const chart = $("beerChart");
-  const bars = $("beerChartBars");
-  if (bars) bars.innerHTML = "";
-  if (chart) chart.classList.add("hidden");
+/* Vodorovné proužky úplně vpravo v topbaru: pro každého hráče jméno,
+   gauge v barvě figurky s dělením jako na teploměru a počet dílů.
+   Stupnice je nejméně 10 dílů a roste po pěti, aby proužky šly porovnat. */
+function updateAlkoMeter() {
+  const meter = $("alkoMeter");
+  const rows = $("alkoMeterRows");
+  if (!meter || !rows) return;
+  const players = game && Array.isArray(game.players) ? game.players : [];
+  if (!players.length) { rows.innerHTML = ""; meter.classList.add("hidden"); return; }
+  const counts = players.map((p) => Math.max(0, Number(p && p.beers) || 0));
+  const scale = Math.max(10, Math.ceil(Math.max(...counts) / 5) * 5);
+  rows.innerHTML = "";
+  players.forEach((p, i) => {
+    const row = document.createElement("div");
+    row.className = "alko-meter-row" + (game.turnIndex === i && !game.winner ? " active" : "");
+    row.title = `${p.name}: ${counts[i]} ${dilWord(counts[i])} na alko metru`;
+    const name = document.createElement("span");
+    name.className = "alko-meter-name";
+    name.textContent = p.name;
+    const track = document.createElement("span");
+    track.className = "alko-meter-track";
+    track.style.setProperty("--alko-ticks", String(scale));
+    const fill = document.createElement("span");
+    fill.className = "alko-meter-fill";
+    fill.style.width = `${Math.min(100, (counts[i] / scale) * 100)}%`;
+    fill.style.backgroundColor = safeHexColor(p.color);
+    track.appendChild(fill);
+    const count = document.createElement("span");
+    count.className = "alko-meter-count";
+    count.textContent = `${counts[i]} ${dilWord(counts[i])}`;
+    row.append(name, track, count);
+    rows.appendChild(row);
+  });
+  meter.setAttribute("aria-label",
+    "Alko metr: " + players.map((p, i) => `${p.name} ${counts[i]} ${dilWord(counts[i])}`).join(", "));
+  meter.classList.remove("hidden");
+}
+function hideAlkoMeter() {
+  const meter = $("alkoMeter");
+  const rows = $("alkoMeterRows");
+  if (rows) rows.innerHTML = "";
+  if (meter) meter.classList.add("hidden");
 }
 function updateTurnLabel() {
   if (!game || game.winner) return;
@@ -475,20 +480,20 @@ function updateTurnLabel() {
   if (!p) return;
   if (game.lastCall) setTurnLabel(`🍺 Poslední objednávka: ${p.name}`, p.color);
   else setTurnLabel(`Na tahu: ${p.name}`, p.color);
-  updateBeerChart();
+  updateAlkoMeter();
 }
-function addBeers(player, amount) {
+function addAlkoDily(player, amount) {
   const n = Number(amount) || 0;
   if (!player || n <= 0) return;
   player.beers = (Number(player.beers) || 0) + n;
-  updateBeerChart();
+  updateAlkoMeter();
   broadcastState();
 }
 function refresh() {
   if (gameAborted) return;
   renderPawns(); renderPlayers();
   updateTurnLabel();
-  updateBeerChart();
+  updateAlkoMeter();
   broadcastState();
 }
 
@@ -1055,26 +1060,26 @@ async function declareWinner(player) {
   refresh();
   $("btnDice").disabled = true;
   setTurnLabel(`🏆 Vítěz: ${player.name}`, player.color);
-  updateBeerChart();
+  updateAlkoMeter();
   setStatus("Hra skončila. Klikni na Nová hra pro další partii.");
   log(`🏆 ${player.name} VYHRÁL HRU!`, player.color);
   const maxBeers = Math.max(...game.players.map((p) => Number(p.beers) || 0));
   const drinkers = game.players.filter((p) => (Number(p.beers) || 0) === maxBeers);
   const drinkerText = maxBeers > 0
-    ? `🍺 ${drinkers.length > 1 ? "Největší pijani partie" : "Největší pijan partie"}: ${drinkers.map((p) => p.name).join(" a ")} (${beerLabel(drinkers[0])}).`
+    ? `🍺 ${drinkers.length > 1 ? "Největší pijani partie" : "Největší pijan partie"}: ${drinkers.map((p) => p.name).join(" a ")} (${alkoLabel(drinkers[0])}).`
     : "🍺 Největší pijan partie: nikdo, po cestě se nic nevypilo.";
   const summaryRows = [
-    { condition: "🏆", color: player.color, label: player.name, target: `vítěz – první v hospodě • ${beerLabel(player)}` },
+    { condition: "🏆", color: player.color, label: player.name, target: `vítěz – první v hospodě • ${alkoLabel(player)}` },
     ...results.map((r) => ({
       condition: `🎲 ${r.roll}`,
       color: r.player.color,
       label: r.player.name,
-      target: `${r.kicked ? "🦵 vykopnut na START" : "🍺 přežil poslední objednávku"} • ${beerLabel(r.player)}`
+      target: `${r.kicked ? "🦵 vykopnut na START" : "🍺 přežil poslední objednávku"} • ${alkoLabel(r.player)}`
     })),
     { condition: "🍺", color: drinkers[0].color,
       label: maxBeers > 0 ? drinkers.map((p) => p.name).join(" a ") : "Nikdo",
       target: maxBeers > 0
-        ? `${drinkers.length > 1 ? "největší pijani partie" : "největší pijan partie"} • ${beerLabel(drinkers[0])}`
+        ? `${drinkers.length > 1 ? "největší pijani partie" : "největší pijan partie"} • ${alkoLabel(drinkers[0])}`
         : "největší pijan partie – nic se nevypilo" }
   ];
   await showDialog({
@@ -1243,7 +1248,7 @@ async function executeEffect(player, tile, ev, title, seq = "") {
     return null;
   }
 
-  if (Number(ev.beers) > 0) addBeers(player, Number(ev.beers));
+  if (Number(ev.beers) > 0) addAlkoDily(player, Number(ev.beers));
 
   switch (ev.type) {
     case "none":
@@ -1278,11 +1283,11 @@ async function executeEffect(player, tile, ev, title, seq = "") {
       const roll = rollValue();
       await animateDice(roll);
       player.skipTurns += roll;
-      if (ev.beersFromRoll) addBeers(player, roll);
+      if (ev.beersFromRoll) addAlkoDily(player, roll);
       log(`🎲 ${player.name} hodil ${roll} – zdrží se ${roll} kolo(a).`, "#c0392b");
       await showDialog({
         icon: "🍺", title: `Padlo ${roll}!`, player: who,
-        message: `Padlo ti ${roll}. Tolik kol se tu zdržíš – ${roll} kolo(a) nehraješ.${ev.beersFromRoll ? ` A tolik piv tu taky vypiješ: 🍺 +${roll}.` : ""}`
+        message: `Padlo ti ${roll}. Tolik kol se tu zdržíš – ${roll} kolo(a) nehraješ.${ev.beersFromRoll ? ` A tolik piv tu taky vypiješ: 🍺 +${roll} ${dilWord(roll)} na alko metr.` : ""}`
       });
       refresh();
       return null;
@@ -1465,19 +1470,34 @@ async function executeEffect(player, tile, ev, title, seq = "") {
     }
 
     case "dice_table": {
+      const ranges = ev.ranges || [];
+      // Když mají rozsahy popisky, dialog přehledně ukáže všechny možnosti
+      // a po hodu zvýrazní tu hozenou (např. nákup U Staška).
+      const tableRows = (chosenRoll = null) => ranges.every((r) => r.label)
+        ? ranges.map((r) => ({
+            condition: r.min === r.max ? `${r.min}` : `${r.min}–${r.max}`,
+            color: r.effect && r.effect.type.startsWith("trap") ? "#c0392b"
+              : r.effect && r.effect.type.startsWith("bonus") ? "#229954" : "#607d8b",
+            label: r.label,
+            target: "",
+            chosen: chosenRoll !== null && chosenRoll >= r.min && chosenRoll <= r.max
+          }))
+        : null;
       await showDialog({
         icon: "🎲", title, player: who,
         message: ev.message || "Hoď kostkou a podívej se, co ti padlo.",
+        rows: tableRows(),
         actions: [{ label: "🎲 Hodit kostkou", value: "roll", primary: true }]
       });
       const roll = rollValue();
       await animateDice(roll);
-      const row = (ev.ranges || []).find((r) => roll >= r.min && roll <= r.max);
+      const row = ranges.find((r) => roll >= r.min && roll <= r.max);
       const result = row ? row.effect : { type: "none", value: 0, targetTileId: null, message: "" };
       log(`🎲 ${player.name} hodil ${roll}.`, player.color);
       await showDialog({
         icon: "🎲", title: `Padlo ${roll}!`, player: who,
-        message: result.message || "Nic se neděje."
+        message: result.message || "Nic se neděje.",
+        rows: tableRows(roll)
       });
       return executeSubEffect(player, tile, result, title, seq, true);
     }
@@ -1495,9 +1515,34 @@ async function executeSubEffect(player, tile, effect, title, seq = "", messageSh
     }
     return null;
   }
+  // Výsledek hodu už hráč viděl a potvrdil; stání ani bonusový hod proto
+  // nepotřebují druhý, duplicitní dialog. Štít nástrahu dál ruší.
+  if (messageShown && effect.type === "trap_skip") {
+    if (player.shield) {
+      player.shield = false;
+      log(`🛡 ${player.name}: štít zablokoval nástrahu na #${tile.id}!`, "#229954");
+      await showDialog({
+        icon: "🛡", title: "Štít tě zachránil!", player: player.name + seq,
+        message: "Ochranný štít zrušil nástrahu, takže nemusíš stát."
+      });
+      refresh();
+      return null;
+    }
+    if (Number(effect.beers) > 0) addAlkoDily(player, Number(effect.beers));
+    const turns = Number(effect.value) || 1;
+    player.skipTurns += turns;
+    log(`⏸ ${player.name}: ${turns} kolo(a) nehraje.`, "#c0392b");
+    refresh();
+    return null;
+  }
+  if (messageShown && effect.type === "bonus_reroll") {
+    if (Number(effect.beers) > 0) addAlkoDily(player, Number(effect.beers));
+    log(`🎲 ${player.name} hází znovu!`, "#229954");
+    refresh();
+    return "reroll";
+  }
   const ev = messageShown ? { ...effect, message: "" } : effect;
-  // Silné hlášky posunů si text doplní samy; ostatní efekty bez hlášky
-  // po zobrazeném výsledku už další dialog nepotřebují.
+  // Silné hlášky posunů si text doplní samy.
   return executeEffect(player, tile, ev, title, seq);
 }
 
@@ -1620,7 +1665,7 @@ function applyState(msg) {
   $("setupModal").classList.add("hidden");
   renderPawns();
   renderPlayers();
-  updateBeerChart();
+  updateAlkoMeter();
   if (prevTiles.length && msg.players.some((p, i) => prevTiles[i] !== undefined && prevTiles[i] !== p.tileId)) pawnStepSound();
   setTurnLabel(msg.turnLabel, msg.turnColor);
   $("statusText").textContent = msg.winner
@@ -1894,7 +1939,7 @@ function returnToOnlineLobby() {
   $("pawns").innerHTML = "";
   renderPlayers();
   $("btnDice").disabled = true;
-  hideBeerChart();
+  hideAlkoMeter();
   setTurnLabel("Připravuje se hra…", null);
   $("statusText").textContent = "Čeká se na zahájení další partie.";
   $("onlineTitle").textContent = "🌐 Lobby další partie";
@@ -1922,7 +1967,7 @@ function guestReturnToLobby() {
   $("pawns").innerHTML = "";
   renderPlayers();
   $("btnDice").disabled = true;
-  hideBeerChart();
+  hideAlkoMeter();
   setTurnLabel("Připravuje se hra…", null);
   $("statusText").textContent = "Čekáš na zahájení hry správcem…";
   $("onlineLobby").classList.remove("hidden");
@@ -1934,7 +1979,7 @@ function endOnlineGame() {
   sendToGuests({ type: "ended" });
   resetOnline();
   game = null;
-  hideBeerChart();
+  hideAlkoMeter();
   renderPawns();
   renderPlayers();
   setTurnLabel("Připravuje se hra…", null);
@@ -1947,7 +1992,7 @@ function resetOnline() {
   online.conns.clear(); online.disconnected.clear();
   online.started = false; online.inRematchLobby = false; online.dismissedWinnerDialog = null;
   online.currentDialog = null; online.panelDialog = null;
-  hideBeerChart();
+  hideAlkoMeter();
   $("btnEndOnline").classList.add("hidden");
   $("onlineLobby").classList.add("hidden");
   $("onlineWaiting").classList.add("hidden");
@@ -2079,7 +2124,7 @@ function handleHostMessage(msg) {
   } else if (msg.type === "ended") {
     resetOnline();
     game = null;
-    hideBeerChart();
+    hideAlkoMeter();
     renderPawns();
     renderPlayers();
     setTurnLabel("Připravuje se hra…", null);
